@@ -22,6 +22,7 @@ import {
   isTouchscreenDeployment,
   PALETTE_SHORT_LABELS,
 } from '../../lib/deploymentWizard';
+import { formatScheduleTimeZoneLabel } from '../../lib/facilityLocation';
 import { resolveStorageUrl } from '../../lib/libraryType';
 import { useCategories } from '../../hooks/useCategories';
 import { Badge, Button, Modal, ModalBody, SectionLabel } from '../ui';
@@ -162,7 +163,11 @@ export function DeploymentDetailsModal({
                 />
                 <DetailRow
                   label="Facility Time Zone"
-                  value={deployment.siteContact?.timezone?.trim() || '—'}
+                  value={
+                    deployment.siteContact?.timezone?.trim()
+                      ? formatScheduleTimeZoneLabel(deployment.siteContact.timezone)
+                      : '—'
+                  }
                 />
               </dl>
             </section>

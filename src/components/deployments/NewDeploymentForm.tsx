@@ -21,6 +21,7 @@ import {
 } from '../../hooks/useDeployments';
 import { useGlobalRotationSettings } from '../../hooks/useRotation';
 import { useDevices as useInventoryDevices } from '../../hooks/useDevices';
+import { formatScheduleTimeZoneLabel } from '../../lib/facilityLocation';
 import { resolveStorageUrl } from '../../lib/libraryType';
 import {
   formatPreviewDuration,
@@ -1326,7 +1327,7 @@ export function NewDeploymentForm({ onSuccess }: NewDeploymentFormProps) {
                 .filter(Boolean)
                 .join(', ')}
               {facilityZip.trim() ? ` ${facilityZip.trim()}` : ''}
-              {facilityTimezone ? ` · ${facilityTimezone}` : ''}
+              {facilityTimezone ? ` · ${formatScheduleTimeZoneLabel(facilityTimezone)}` : ''}
             </p>
 
             {isDefault && (

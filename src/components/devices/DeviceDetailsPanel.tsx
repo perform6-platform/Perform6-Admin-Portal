@@ -20,6 +20,7 @@ import {
   normalizeCardRecoveryStatus,
 } from '../../lib/cardRecoveryStatus';
 import { formatScheduleInstant } from '../../lib/deviceSchedule';
+import { formatScheduleTimeZoneLabel } from '../../lib/facilityLocation';
 import { formatDeviceContentAxes } from '../../lib/deploymentDisplay';
 import { getDeviceScheduleExportFilename } from '../../lib/exportRotationSchedule';
 import { exportScheduleTableCsv } from '../../lib/scheduleTable';
@@ -401,7 +402,7 @@ export function DeviceDetailsPanel({ device, className }: DeviceDetailsPanelProp
         {device.pairingCode ? <DetailRow label="Pairing Code" value={device.pairingCode} /> : null}
         <DetailRow
           label="Schedule timezone"
-          value={device.scheduleTimeZone ?? device.timezone ?? 'UTC'}
+          value={formatScheduleTimeZoneLabel(device.scheduleTimeZone ?? device.timezone ?? 'UTC')}
         />
         {device.scheduleTimeZone && device.nextRotationAt ? (
           <DetailRow

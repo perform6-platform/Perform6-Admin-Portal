@@ -13,7 +13,10 @@ export default function DeviceMonitoring() {
   const { data: fleetStatus } = useFleetStatus();
 
   const devices = useMemo(
-    () => (fleetStatus?.devices ?? []).map(mapRegisteredDevice),
+    () =>
+      (fleetStatus?.devices ?? [])
+        .map(mapRegisteredDevice)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
     [fleetStatus],
   );
 
