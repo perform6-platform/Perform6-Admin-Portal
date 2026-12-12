@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useQueueDeviceRemoteCommand } from '../../hooks/useDevices';
 import type { TouchRemoteSlot } from '../../types/monitoring';
 import { formatTouchSlotLabel } from '../../lib/screenOutputLabels';
@@ -34,26 +34,6 @@ export function TouchRemoteControls({ deviceId, disabled }: TouchRemoteControlsP
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!deviceId || disabled || isPending}
-          onClick={() => queue('Pause', { action: 'PAUSE' })}
-        >
-          <Pause className="h-4 w-4" />
-          Pause
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!deviceId || disabled || isPending}
-          onClick={() => queue('Play', { action: 'PLAY' })}
-        >
-          <Play className="h-4 w-4" />
-          Play
-        </Button>
         <Button
           type="button"
           variant="outline"

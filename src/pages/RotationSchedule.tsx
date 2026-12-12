@@ -15,6 +15,7 @@ import {
   getDeviceRotationDay,
   getLatestDeploymentForDevice,
 } from '../lib/deviceSchedule';
+import { formatScheduleTimeZoneLabel } from '../lib/facilityLocation';
 import { mapInventoryItem } from '../lib/deviceMapper';
 import { getDeviceScheduleExportFilename } from '../lib/exportRotationSchedule';
 import { exportScheduleTableCsv } from '../lib/scheduleTable';
@@ -197,7 +198,7 @@ export default function RotationSchedule() {
                 {selectedDevice.scheduleTimeZone ? (
                   <>
                     {' '}
-                    Schedule timezone: {selectedDevice.scheduleTimeZone}. Next rotation:{' '}
+                    Schedule timezone: {formatScheduleTimeZoneLabel(selectedDevice.scheduleTimeZone)}. Next rotation:{' '}
                     {formatScheduleInstant(
                       selectedDevice.nextRotationAt,
                       selectedDevice.scheduleTimeZone,

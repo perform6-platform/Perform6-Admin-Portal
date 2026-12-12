@@ -25,8 +25,30 @@ interface MenuPosition {
   width: number;
 }
 
-function useDropdownMenuPosition(open: boolean, anchorRef: RefObject<HTMLElement | null>) {
+function clipBoxFor(anchor: HTMLElement): DOMRect {
+  let node: HTMLElement | null = anchor.parentElement;
+  while (node) {
+    const style = window.getComputedStyle(node);
+    const scrolls = /(auto|scroll)/.test(style.overflowY);
+    if (scrolls && node.scrollHeight > node.clientHeight + 1) {
+      return node.getBoundingClientRect();
+    }
+    node = node.parentElement;
+  }
+  const dialog = anchor.closest('[role="dialog"]');
+  if (dialog) return dialog.getBoundingClientRect();
+  return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+}
+
+function useDropdownMenuPosition(
+  open: boolean,
+  anchorRef: RefObject<HTMLElement | null>,
+  menuRef: RefObject<HTMLElement | null>,
+  onDismiss: () => void,
+) {
   const [position, setPosition] = useState<MenuPosition | null>(null);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
 
   useLayoutEffect(() => {
     if (!open || !anchorRef.current) {
@@ -35,12 +57,41 @@ function useDropdownMenuPosition(open: boolean, anchorRef: RefObject<HTMLElement
     }
 
     function updatePosition() {
-      if (!anchorRef.current) return;
-      const rect = anchorRef.current.getBoundingClientRect();
-      setPosition({
-        top: rect.bottom + 8,
-        left: rect.left,
-        width: rect.width,
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const clip = clipBoxFor(anchor);
+      const gap = 8;
+      const anchorVisible =
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.bottom > clip.top + gap &&
+        rect.top < clip.bottom - gap &&
+        rect.right > clip.left &&
+        rect.left < clip.right;
+      if (!anchorVisible) {
+        dismissRef.current();
+        return;
+      }
+
+      const measured = menuRef.current?.offsetHeight ?? 0;
+      const menuHeight = measured > 0 ? measured : 44;
+      let top = rect.bottom + gap;
+      const above = rect.top - gap - menuHeight;
+      if (top + menuHeight > window.innerHeight - gap && above >= gap) top = above;
+
+      const left = rect.left;
+
+      setPosition((current) => {
+        if (
+          current &&
+          current.top === top &&
+          current.left === left &&
+          current.width === rect.width
+        ) {
+          return current;
+        }
+        return { top, left, width: rect.width };
       });
     }
 
@@ -52,7 +103,7 @@ function useDropdownMenuPosition(open: boolean, anchorRef: RefObject<HTMLElement
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open, anchorRef]);
+  }, [open, anchorRef, menuRef, position]);
 
   return position;
 }
@@ -73,7 +124,7 @@ export function Dropdown<T extends string = string>({
   const menuRef = useRef<HTMLUListElement>(null);
   const listboxId = useId();
   const selected = options.find((option) => option.value === value);
-  const menuPosition = useDropdownMenuPosition(open, triggerRef);
+  const menuPosition = useDropdownMenuPosition(open, triggerRef, menuRef, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

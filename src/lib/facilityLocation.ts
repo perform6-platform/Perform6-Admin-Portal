@@ -118,7 +118,50 @@ export function suggestTimezonesForFacility(input: {
 }): string[] {
   const state = (input.facilityState ?? '').trim().toUpperCase();
   const fromState = state ? STATE_TIMEZONES[state] : undefined;
-  return fromState?.length ? [...fromState] : [];
+  return fromState?.length ? [fromState[0]!] : [];
+}
+
+/**
+ * Generic US zone letters. These stay correct year-round.
+ * Standard/daylight names (EST, PDT) are intentionally unused.
+ */
+const GENERIC_TIME_ZONE_ABBR: Record<string, string> = {
+  'America/New_York': 'ET',
+  'America/Detroit': 'ET',
+  'America/Indiana/Indianapolis': 'ET',
+  'America/Indiana/Marengo': 'ET',
+  'America/Indiana/Petersburg': 'ET',
+  'America/Indiana/Vevay': 'ET',
+  'America/Indiana/Vincennes': 'ET',
+  'America/Indiana/Winamac': 'ET',
+  'America/Kentucky/Louisville': 'ET',
+  'America/Kentucky/Monticello': 'ET',
+  'America/Chicago': 'CT',
+  'America/Indiana/Knox': 'CT',
+  'America/Indiana/Tell_City': 'CT',
+  'America/Menominee': 'CT',
+  'America/Denver': 'MT',
+  'America/Boise': 'MT',
+  'America/Phoenix': 'MT',
+  'America/Los_Angeles': 'PT',
+  'America/Anchorage': 'AKT',
+  'America/Juneau': 'AKT',
+  'America/Metlakatla': 'AKT',
+  'America/Nome': 'AKT',
+  'America/Sitka': 'AKT',
+  'America/Yakutat': 'AKT',
+  'America/Adak': 'HT',
+  'Pacific/Honolulu': 'HT',
+  'America/Puerto_Rico': 'AT',
+  'America/St_Thomas': 'AT',
+};
+
+/** Portal label only. The stored schedule value stays the IANA name. */
+export function formatScheduleTimeZoneLabel(zone: string | null | undefined): string {
+  const value = zone?.trim() ?? '';
+  if (!value) return '—';
+  const abbreviation = GENERIC_TIME_ZONE_ABBR[value];
+  return abbreviation ? `${value} (${abbreviation})` : value;
 }
 
 type OpenMeteoSearchResult = {
@@ -199,7 +242,9 @@ export async function fetchTimezonesForFacility(input: {
     const fromApi = uniqueZones(
       sorted.map((row) => row.timezone ?? '').filter(Boolean),
     );
-    if (fromApi.length > 0) return fromApi;
+    // One zone per address: the highest-population match. Extra zones such as
+    // America/Kentucky/Monticello stay hidden.
+    if (fromApi.length > 0) return [fromApi[0]!];
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw error;
@@ -210,16 +255,18 @@ export async function fetchTimezonesForFacility(input: {
   return suggestTimezonesForFacility(input);
 }
 
-/** Build dropdown options from looked-up zones; optionally keep a saved value visible. */
+/** One dropdown row. A saved zone is shown only before a lookup result exists. */
 export function timezoneSelectOptions(
   preferred: string[],
   preserveValue?: string | null,
 ): Array<{ value: string; label: string }> {
-  const ordered = uniqueZones([
-    ...preferred,
-    ...(preserveValue?.trim() ? [preserveValue.trim()] : []),
-  ]);
-  return ordered.map((value) => ({ value, label: value }));
+  const primary = uniqueZones(preferred).slice(0, 1);
+  const saved = preserveValue?.trim() ?? '';
+  const ordered = primary.length > 0 ? primary : saved ? [saved] : [];
+  return ordered.map((value) => ({
+    value,
+    label: formatScheduleTimeZoneLabel(value),
+  }));
 }
 
 export function titleCaseEnumLabel(value: string | null | undefined): string {
