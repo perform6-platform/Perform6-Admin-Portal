@@ -3,14 +3,25 @@ import { ChevronDown, ChevronRight, Maximize, Minimize, Volume2, VolumeX } from 
 import { useDeviceLivePlayback } from '../../hooks/useMonitoring';
 import { resolveStorageUrl } from '../../lib/libraryType';
 import {
+  canRealignAfterBuffering,
+  positionInClip,
+  previewDrift,
+  previewPlaybackRate,
+  readPreviewClock,
+  reconcilePreviewClock,
+  shouldLoopPreview,
+  type PreviewClock,
+} from '../../lib/livePreviewSync.mjs';
+import {
   HD226_OUTPUT_LABEL,
   isHd226Device,
   resolveScreenOutputLabel,
 } from '../../lib/screenOutputLabels';
 import { Badge, Modal, ModalBody } from '../ui';
 
-const SOFT_RESYNC_DRIFT_SEC = 8;
 const POLL_MS = 8_000;
+const PREVIEW_TICK_MS = 250;
+type PreviewVideoState = 'loading' | 'playing' | 'buffering' | 'ended' | 'error';
 
 export interface LiveSyncPreviewModalProps {
   open: boolean;
@@ -28,85 +39,6 @@ function formatClock(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-interface PreviewLatch {
-  mediaKey: string;
-  pauseOffsetSec: number;
-  /** Unwrapped playhead, used so resume can subtract pause time. */
-  frozenSec: number | null;
-  /** Position shown in the preview. Held still while the device reports paused. */
-  displaySec: number | null;
-  wasPlaying: boolean;
-}
-
-function previewMediaKey(screen: {
-  mediaVersionId?: string | null;
-  path?: string | null;
-  requestId?: string | null;
-}): string {
-  return `${screen.mediaVersionId ?? ''}|${screen.path ?? ''}|${screen.requestId ?? ''}`;
-}
-
-/**
- * Playhead for the preview. While the device is playing, sample age is added and
- * a known duration wraps the displayed time. While paused, the last playhead is
- * held: later samples are ignored, so a wall-clock position cannot walk or loop.
- * Pause time observed while this preview is open is removed on resume.
- */
-function stepPreviewPlayhead(
-  latch: PreviewLatch,
-  sample: {
-    positionMs: number;
-    isPlaying: boolean;
-    durationMs?: number | null;
-    mediaVersionId?: string | null;
-    path?: string | null;
-    requestId?: string | null;
-  },
-  updatedAt: string | null | undefined,
-  nowMs: number,
-): number {
-  const key = previewMediaKey(sample);
-  if (latch.mediaKey !== key) {
-    latch.mediaKey = key;
-    latch.pauseOffsetSec = 0;
-    latch.frozenSec = null;
-    latch.displaySec = null;
-    latch.wasPlaying = false;
-  }
-
-  const positionSec = Math.max(0, sample.positionMs) / 1000;
-  let ageSec = 0;
-  if (sample.isPlaying && updatedAt) {
-    const age = (nowMs - new Date(updatedAt).getTime()) / 1000;
-    if (Number.isFinite(age) && age > 0 && age < 30) ageSec = age;
-  }
-  const durationSec =
-    sample.durationMs != null && sample.durationMs > 0 ? sample.durationMs / 1000 : null;
-
-  const wrap = (value: number) =>
-    durationSec && durationSec > 0 ? value % durationSec : value;
-
-  if (!sample.isPlaying) {
-    if (latch.displaySec == null) {
-      const base = Math.max(0, positionSec - latch.pauseOffsetSec);
-      latch.frozenSec = base;
-      latch.displaySec = wrap(base);
-    }
-    latch.wasPlaying = false;
-    return latch.displaySec;
-  }
-
-  if (!latch.wasPlaying && latch.frozenSec != null) {
-    latch.pauseOffsetSec = positionSec + ageSec - latch.frozenSec;
-  }
-  let unwrapped = positionSec + ageSec - latch.pauseOffsetSec;
-  if (!Number.isFinite(unwrapped) || unwrapped < 0) unwrapped = 0;
-  latch.frozenSec = unwrapped;
-  latch.wasPlaying = true;
-  latch.displaySec = wrap(unwrapped);
-  return latch.displaySec;
 }
 
 function formatPlaybackResolution(
@@ -169,20 +101,16 @@ export function LiveSyncPreviewModal({
 }: LiveSyncPreviewModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const appliedSyncRef = useRef('');
-  const positionRef = useRef(0);
-  const durationRef = useRef<number | null>(null);
-  const latchRef = useRef<PreviewLatch>({
-    mediaKey: '',
-    pauseOffsetSec: 0,
-    frozenSec: null,
-    displaySec: null,
-    wasPlaying: false,
-  });
+  const clockRef = useRef<PreviewClock | null>(null);
+  const appliedRef = useRef<{ video: HTMLVideoElement; playing: boolean } | null>(null);
+  const bufferedVideoRef = useRef<HTMLVideoElement | null>(null);
+  const recoveryRef = useRef<{ video: HTMLVideoElement; at: number } | null>(null);
+  const [clock, setClock] = useState<PreviewClock | null>(null);
+  const [videoState, setVideoState] = useState<{ key: string; state: PreviewVideoState } | null>(null);
   const [techOpen, setTechOpen] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => performance.now());
   const [muted, setMuted] = useState(true);
-  const [htmlDuration, setHtmlDuration] = useState<number | null>(null);
+  const [htmlMeta, setHtmlMeta] = useState<{ key: string; duration: number | null } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
   const { data, isLoading, isError, isFetching } = useDeviceLivePlayback(deviceId, {
@@ -192,20 +120,18 @@ export function LiveSyncPreviewModal({
 
   useEffect(() => {
     if (!open) {
-      latchRef.current = {
-        mediaKey: '',
-        pauseOffsetSec: 0,
-        frozenSec: null,
-        displaySec: null,
-        wasPlaying: false,
-      };
-      appliedSyncRef.current = '';
+      setClock(null);
+      appliedRef.current = null;
+      bufferedVideoRef.current = null;
+      recoveryRef.current = null;
       setMuted(true);
-      setHtmlDuration(null);
+      setHtmlMeta(null);
+      setVideoState(null);
       setFullscreen(false);
       return;
     }
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    setNowMs(performance.now());
+    const id = window.setInterval(() => setNowMs(performance.now()), PREVIEW_TICK_MS);
     return () => window.clearInterval(id);
   }, [open]);
 
@@ -232,7 +158,8 @@ export function LiveSyncPreviewModal({
     fallbackThumbnail ??
     null;
   const mediaTitle = screen?.title || fallbackTitle || screenKey;
-  const isLive = Boolean(data?.isLive && screen && fileUrl);
+  const fresh = data?.isLive === true && !data.isStale && !isError;
+  const isLive = Boolean(fresh && screen && fileUrl);
   const copy = resolvePreviewCopy(screenKey, screen?.source, deviceModel);
   const outputLabel = isHd
     ? HD226_OUTPUT_LABEL
@@ -249,27 +176,60 @@ export function LiveSyncPreviewModal({
     : isHd
       ? `${deviceName} · ${HD226_OUTPUT_LABEL}`
       : `${deviceName} · ${outputLabel}`;
-  const positionSec = screen
-    ? stepPreviewPlayhead(latchRef.current, screen, data?.updatedAt, nowMs)
-    : 0;
   const durationSec =
     screen?.durationMs != null && screen.durationMs > 0
       ? screen.durationMs / 1000
       : null;
-  const playbackStatus = screen
-    ? screen.isPlaying
-      ? 'Playing'
-      : 'Paused'
-    : 'Stopped';
-  const knownDuration = durationSec ?? htmlDuration;
-  const shownSec =
-    knownDuration != null && knownDuration > 0 ? positionSec % knownDuration : positionSec;
+  const mediaKey = JSON.stringify([
+    deviceId, screen?.screenKey, screen?.mediaVersionId, screen?.requestId, screen?.path, fileUrl,
+  ]);
+  const touchState = data?.touchUi?.playbackState;
+  const content = data?.touchUi?.currentContent;
+  const loop = shouldLoopPreview({
+    isHd,
+    isXt,
+    isBluefin: isHdmi1,
+    slot: content?.slot,
+    touchState,
+    sameMedia: content?.mediaVersionId == null || content.mediaVersionId === screen?.mediaVersionId,
+  });
+  const ended = screen?.stage === 'ended';
+  const knownDuration = durationSec ?? (htmlMeta?.key === mediaKey ? htmlMeta.duration : null);
+  const shouldPlay = fresh && screen?.isPlaying === true && !ended;
+  const clockReady = clock?.key === mediaKey;
+  const shownSec = clockReady ? readPreviewClock(clock, nowMs) : 0;
+  const previewState = videoState?.key === mediaKey ? videoState.state : 'loading';
+  const playbackStatus = !screen ? 'Stopped'
+    : !fresh ? 'Waiting for device'
+    : ended ? 'Ended'
+    : screen.isPlaying ? 'Playing' : 'Paused';
   const progress =
     knownDuration != null && knownDuration > 0
       ? Math.min(Math.max(shownSec, 0) / knownDuration, 1)
       : 0;
-  positionRef.current = positionSec;
-  durationRef.current = knownDuration;
+  const sampledAt = screen?.nativeUpdatedAt ?? data?.updatedAt;
+  useEffect(() => {
+    if (!open || !screen) {
+      setClock(null);
+      return;
+    }
+    const now = performance.now();
+    const wallNow = Date.now();
+    setClock((previous) => reconcilePreviewClock(previous, {
+      key: mediaKey,
+      positionMs: screen.positionMs,
+      duration: knownDuration,
+      loop,
+      playing: screen.isPlaying,
+      fresh,
+      ended,
+      sampledAt,
+    }, now, wallNow));
+  }, [open, screen, mediaKey, knownDuration, loop, fresh, ended, sampledAt]);
+
+  useEffect(() => {
+    clockRef.current = clock;
+  }, [clock]);
 
   useEffect(() => {
     if (!open) {
@@ -284,47 +244,83 @@ export function LiveSyncPreviewModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
     const video = videoRef.current;
-    if (!video || !fileUrl || !screen) return;
-
-    const playing = screen.isPlaying === true;
-    const syncKey = [
-      fileUrl,
-      screen.mediaVersionId ?? '',
-      screen.requestId ?? '',
-      playing ? 'play' : 'pause',
-    ].join('|');
-    if (appliedSyncRef.current === syncKey) return;
+    if (!open || !video || !clockReady) return;
+    const alreadyApplied = appliedRef.current;
+    if (alreadyApplied?.video === video && alreadyApplied.playing === shouldPlay) return;
 
     let cancelled = false;
     const apply = () => {
-      if (cancelled || appliedSyncRef.current === syncKey) return;
-      const elementDuration = Number.isFinite(video.duration) ? video.duration : null;
-      const mediaDuration = durationRef.current ?? elementDuration;
-      const raw = Math.max(0, positionRef.current);
-      const target =
-        mediaDuration && mediaDuration > 0 ? raw % mediaDuration : raw;
-      const clamped =
-        mediaDuration && mediaDuration > 0
-          ? Math.min(target, Math.max(0, mediaDuration - 0.05))
-          : target;
-      if (Number.isFinite(clamped)) video.currentTime = clamped;
-      appliedSyncRef.current = syncKey;
-      if (playing) void video.play().catch(() => {});
-      else video.pause();
+      if (cancelled) return;
+      const current = clockRef.current;
+      // Reconcile the new device state before using its playhead on a transition.
+      if (current?.key !== mediaKey || current.playing !== shouldPlay) return;
+      const target = positionInClip(
+        readPreviewClock(current, performance.now()),
+        Number.isFinite(video.duration) ? video.duration : null,
+        video.loop,
+      );
+      video.playbackRate = 1;
+      bufferedVideoRef.current = null;
+      if (Math.abs(video.currentTime - target) > 0.1) video.currentTime = target;
+      appliedRef.current = { video, playing: shouldPlay };
+      if (shouldPlay) {
+        setVideoState({ key: mediaKey, state: 'loading' });
+        void video.play().catch((error: unknown) => {
+          if (!cancelled && !(error instanceof DOMException && error.name === 'AbortError')) {
+            setVideoState({ key: mediaKey, state: 'error' });
+          }
+        });
+      } else {
+        video.pause();
+      }
     };
 
-    if (video.readyState >= 1) apply();
+    if (!shouldPlay) video.pause();
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) apply();
     else video.addEventListener('loadedmetadata', apply, { once: true });
 
     return () => {
       cancelled = true;
       video.removeEventListener('loadedmetadata', apply);
     };
-    // shownSec advances every second and must not re-enter this effect.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, fileUrl, isLoading, screen?.isPlaying, screen?.mediaVersionId, screen?.requestId]);
+  // Ordinary telemetry polls can adjust the clock but must never re-run a seek.
+  }, [open, mediaKey, clockReady, clock?.playing, shouldPlay]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!open || !clockReady || !shouldPlay || !video || video.paused || video.ended ||
+      video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+      previewState !== 'playing') return;
+    const mediaDuration = Number.isFinite(video.duration) ? video.duration : null;
+    const target = positionInClip(shownSec, mediaDuration, loop);
+    const rate = previewPlaybackRate(previewDrift(target, video.currentTime, mediaDuration, loop));
+    if (video.playbackRate !== rate) video.playbackRate = rate;
+  }, [open, clockReady, shouldPlay, shownSec, loop, previewState]);
+
+  const markBuffering = (video: HTMLVideoElement) => {
+    if (shouldPlay && !video.seeking && !video.ended &&
+      video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+      bufferedVideoRef.current = video;
+      setVideoState({ key: mediaKey, state: 'buffering' });
+    }
+  };
+
+  const handlePlaying = (video: HTMLVideoElement) => {
+    setVideoState({ key: mediaKey, state: 'playing' });
+    if (bufferedVideoRef.current !== video) return;
+    bufferedVideoRef.current = null;
+    if (!shouldPlay || video.seeking || clockRef.current?.key !== mediaKey) return;
+    const now = performance.now();
+    const lastRecovery = recoveryRef.current;
+    if (lastRecovery?.video === video && now - lastRecovery.at < 20_000) return;
+    const duration = Number.isFinite(video.duration) ? video.duration : null;
+    const target = positionInClip(readPreviewClock(clockRef.current, now), duration, loop);
+    if (canRealignAfterBuffering(target, video.currentTime, duration, loop, video.buffered)) {
+      recoveryRef.current = { video, at: now };
+      video.currentTime = target;
+    }
+  };
 
   const toggleMute = () => {
     const video = videoRef.current;
@@ -356,7 +352,7 @@ export function LiveSyncPreviewModal({
       <ModalBody className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           {isLive ? (
-            <Badge variant="success">Live Sync · ±{SOFT_RESYNC_DRIFT_SEC}s</Badge>
+            <Badge variant="success">Live device telemetry</Badge>
           ) : (
             <Badge variant="warning">Waiting for device telemetry</Badge>
           )}
@@ -393,7 +389,7 @@ export function LiveSyncPreviewModal({
             <div className="flex aspect-video items-center justify-center text-body-sm text-content-muted">
               Loading playhead…
             </div>
-          ) : isError ? (
+          ) : isError && !fileUrl ? (
             <div className="flex aspect-video items-center justify-center px-4 text-center text-body-sm text-content-muted">
               Could not load live playback for this device.
             </div>
@@ -401,19 +397,33 @@ export function LiveSyncPreviewModal({
             <>
               <video
                 ref={videoRef}
-                key={fileUrl}
+                key={mediaKey}
                 src={fileUrl}
                 className="video-no-overflow aspect-video w-full bg-black object-contain"
                 disablePictureInPicture
                 playsInline
                 muted={muted}
-                autoPlay={screen?.isPlaying === true}
+                loop={loop}
+                preload="auto"
                 poster={thumbnail ?? undefined}
-                onLoadedMetadata={(event) => {
+                onDurationChange={(event) => {
                   const duration = event.currentTarget.duration;
-                  setHtmlDuration(Number.isFinite(duration) && duration > 0 ? duration : null);
+                  setHtmlMeta({ key: mediaKey, duration: Number.isFinite(duration) && duration > 0 ? duration : null });
                 }}
+                onPlaying={(event) => handlePlaying(event.currentTarget)}
+                onWaiting={(event) => markBuffering(event.currentTarget)}
+                onStalled={(event) => markBuffering(event.currentTarget)}
+                onEnded={() => setVideoState({ key: mediaKey, state: 'ended' })}
+                onError={() => setVideoState({ key: mediaKey, state: 'error' })}
               />
+              {(previewState === 'error' || (shouldPlay && previewState !== 'playing')) && (
+                <p role="status" className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded bg-black/75 px-3 py-1 text-xs text-white">
+                  {previewState === 'error' ? 'Browser preview unavailable'
+                    : previewState === 'buffering' ? 'Browser preview buffering'
+                    : previewState === 'ended' ? 'Browser preview ended'
+                    : 'Loading browser preview'}
+                </p>
+              )}
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-3 pt-10">
                 <div
                   className="pointer-events-none h-1 overflow-hidden rounded-full bg-white/25"
@@ -421,7 +431,7 @@ export function LiveSyncPreviewModal({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(progress * 100)}
-                  aria-label="Playback position"
+                  aria-label="Device playback position"
                 >
                   <div
                     className="h-full rounded-full bg-white"
@@ -489,7 +499,7 @@ export function LiveSyncPreviewModal({
               <dd className="text-body-sm font-medium text-content-primary">{playbackStatus}</dd>
             </div>
             <div>
-              <dt className="text-caption text-content-secondary">Playback position</dt>
+              <dt className="text-caption text-content-secondary">Device playback position</dt>
               <dd className="text-body-sm font-medium text-content-primary">
                 {formatClock(shownSec)}
                 {knownDuration != null ? ` / ${formatClock(knownDuration)}` : ''}
@@ -518,9 +528,7 @@ export function LiveSyncPreviewModal({
           </dl>
           {knownDuration == null && screen ? (
             <p className="mt-2 text-caption text-content-muted">
-              Duration not reported by the player yet — position is shown within the known media
-              length when available, and otherwise may reflect elapsed wall time until firmware
-              reports duration.
+              Duration not reported yet. Position may reflect elapsed playback time.
             </p>
           ) : null}
         </div>

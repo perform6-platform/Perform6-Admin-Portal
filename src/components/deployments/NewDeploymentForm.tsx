@@ -124,6 +124,7 @@ export function NewDeploymentForm({ onSuccess }: NewDeploymentFormProps) {
   const [ownerName, setOwnerName] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPhone, setOwnerPhone] = useState('');
+  const [smsAlertsEnabled, setSmsAlertsEnabled] = useState(false);
   const [facilityAddress, setFacilityAddress] = useState('');
   const [facilityCity, setFacilityCity] = useState('');
   const [facilityState, setFacilityState] = useState('');
@@ -528,6 +529,7 @@ export function NewDeploymentForm({ onSuccess }: NewDeploymentFormProps) {
     ) {
       return false;
     }
+    if (smsAlertsEnabled && !ownerPhone.trim()) return false;
     return true;
   }
 
@@ -542,6 +544,7 @@ export function NewDeploymentForm({ onSuccess }: NewDeploymentFormProps) {
       ownerName: ownerName.trim(),
       ownerEmail: ownerEmail.trim(),
       ...(ownerPhone.trim() ? { ownerPhone: ownerPhone.trim() } : {}),
+      smsAlertsEnabled,
       facilityAddress: facilityAddress.trim(),
       facilityCity: facilityCity.trim(),
       facilityState: facilityState.trim().toUpperCase(),
@@ -619,7 +622,9 @@ export function NewDeploymentForm({ onSuccess }: NewDeploymentFormProps) {
     }
     if (!siteContactValid()) {
       showToast({
-        title: 'Contact name, email, facility address, and timezone are required',
+        title: smsAlertsEnabled && !ownerPhone.trim()
+          ? 'Contact phone is required when SMS alerts are enabled'
+          : 'Contact name, email, facility address, and timezone are required',
         variant: 'error',
       });
       return;
@@ -1256,6 +1261,29 @@ export function NewDeploymentForm({ onSuccess }: NewDeploymentFormProps) {
               value={ownerPhone}
               onChange={(event) => setOwnerPhone(event.target.value)}
             />
+            <label
+              className={cn(
+                'flex cursor-pointer items-start gap-2 rounded-md border px-4 py-3 text-body-sm',
+                smsAlertsEnabled
+                  ? 'border-brand-500/40 bg-brand-500/10 text-brand-700 dark:text-brand-300'
+                  : 'border-surface-border bg-surface-muted/20 text-content-secondary',
+              )}
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-brand-600"
+                checked={smsAlertsEnabled}
+                onChange={(event) => setSmsAlertsEnabled(event.target.checked)}
+              />
+              <span>
+                <span className="block font-medium text-content-primary">
+                  SMS Alert & Notifications
+                </span>
+                <span className="mt-0.5 block text-caption text-content-muted">
+                  When enabled, offline prefetch alerts are texted to the contact phone above.
+                </span>
+              </span>
+            </label>
             <div>
               <p className="mb-1 text-xs font-medium text-content-muted">Facility Time Zone</p>
               <Dropdown

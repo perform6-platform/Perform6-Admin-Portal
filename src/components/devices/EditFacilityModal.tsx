@@ -12,6 +12,7 @@ export interface EditFacilityModalProps {
     ownerName: string;
     ownerEmail: string;
     ownerPhone: string | null;
+    smsAlertsEnabled: boolean;
     facilityAddress: string;
     facilityCity: string;
     facilityState: string;
@@ -30,6 +31,7 @@ export function EditFacilityModal({
   const [ownerName, setOwnerName] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPhone, setOwnerPhone] = useState('');
+  const [smsAlertsEnabled, setSmsAlertsEnabled] = useState(false);
   const [facilityAddress, setFacilityAddress] = useState('');
   const [facilityCity, setFacilityCity] = useState('');
   const [facilityState, setFacilityState] = useState('');
@@ -41,6 +43,7 @@ export function EditFacilityModal({
     setOwnerName(device.ownerName?.trim() || '');
     setOwnerEmail(device.ownerEmail?.trim() || '');
     setOwnerPhone(device.ownerPhone?.trim() || '');
+    setSmsAlertsEnabled(Boolean(device.smsAlertsEnabled));
     setFacilityAddress(device.facilityAddress?.trim() || '');
     setFacilityCity(device.facilityCity?.trim() || '');
     setFacilityState(device.facilityState?.trim() || '');
@@ -83,6 +86,7 @@ export function EditFacilityModal({
       ownerName: ownerName.trim(),
       ownerEmail: ownerEmail.trim(),
       ownerPhone: ownerPhone.trim() || null,
+      smsAlertsEnabled,
       facilityAddress: facilityAddress.trim(),
       facilityCity: facilityCity.trim(),
       facilityState: facilityState.trim().toUpperCase(),
@@ -98,7 +102,8 @@ export function EditFacilityModal({
     Boolean(facilityCity.trim()) &&
     Boolean(facilityState.trim()) &&
     Boolean(facilityZip.trim()) &&
-    Boolean(timezone.trim());
+    Boolean(timezone.trim()) &&
+    (!smsAlertsEnabled || Boolean(ownerPhone.trim()));
 
   return (
     <Modal
@@ -178,6 +183,22 @@ export function EditFacilityModal({
             value={ownerPhone}
             onChange={(event) => setOwnerPhone(event.target.value)}
           />
+          <label className="flex cursor-pointer items-start gap-2 rounded-md border border-surface-border bg-surface-muted/20 px-4 py-3 text-body-sm text-content-secondary">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-brand-600"
+              checked={smsAlertsEnabled}
+              onChange={(event) => setSmsAlertsEnabled(event.target.checked)}
+            />
+            <span>
+              <span className="block font-medium text-content-primary">
+                SMS Alert & Notifications
+              </span>
+              <span className="mt-0.5 block text-caption text-content-muted">
+                When enabled, offline prefetch alerts are texted to the contact phone above.
+              </span>
+            </span>
+          </label>
           <div>
             <p className="mb-1 text-xs font-medium text-content-muted">Facility Time Zone</p>
             <Dropdown

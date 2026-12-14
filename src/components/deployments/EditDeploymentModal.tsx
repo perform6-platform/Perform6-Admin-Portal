@@ -114,6 +114,7 @@ export function EditDeploymentModal({
   const [ownerName, setOwnerName] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPhone, setOwnerPhone] = useState('');
+  const [smsAlertsEnabled, setSmsAlertsEnabled] = useState(false);
   const [facilityAddress, setFacilityAddress] = useState('');
   const [facilityCity, setFacilityCity] = useState('');
   const [facilityState, setFacilityState] = useState('');
@@ -289,6 +290,13 @@ export function EditDeploymentModal({
     setOwnerPhone(
       String(contact?.ownerPhone ?? deviceFallback?.ownerPhone ?? '').trim(),
     );
+    setSmsAlertsEnabled(
+      Boolean(
+        contact?.smsAlertsEnabled ??
+          deviceFallback?.smsAlertsEnabled ??
+          false,
+      ),
+    );
     setFacilityAddress(
       String(
         contact?.facilityAddress ?? deviceFallback?.facilityAddress ?? '',
@@ -357,7 +365,8 @@ export function EditDeploymentModal({
       Boolean(facilityCity.trim()) &&
       Boolean(facilityState.trim()) &&
       Boolean(facilityZip.trim()) &&
-      Boolean(facilityTimezone.trim()));
+      Boolean(facilityTimezone.trim()) &&
+      (!smsAlertsEnabled || Boolean(ownerPhone.trim())));
 
   const rotationValid =
     rotationMode === 'DEVICE'
@@ -436,6 +445,7 @@ export function EditDeploymentModal({
               ownerName: ownerName.trim(),
               ownerEmail: ownerEmail.trim(),
               ...(ownerPhone.trim() ? { ownerPhone: ownerPhone.trim() } : {}),
+              smsAlertsEnabled,
               facilityAddress: facilityAddress.trim(),
               facilityCity: facilityCity.trim(),
               facilityState: facilityState.trim().toUpperCase(),
@@ -946,6 +956,29 @@ export function EditDeploymentModal({
               value={ownerPhone}
               onChange={(event) => setOwnerPhone(event.target.value)}
             />
+            <label
+              className={cn(
+                'flex cursor-pointer items-start gap-2 rounded-md border px-4 py-3 text-body-sm',
+                smsAlertsEnabled
+                  ? 'border-brand-500/40 bg-brand-500/10 text-brand-700 dark:text-brand-300'
+                  : 'border-surface-border bg-surface-muted/20 text-content-secondary',
+              )}
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-brand-600"
+                checked={smsAlertsEnabled}
+                onChange={(event) => setSmsAlertsEnabled(event.target.checked)}
+              />
+              <span>
+                <span className="block font-medium text-content-primary">
+                  SMS Alert & Notifications
+                </span>
+                <span className="mt-0.5 block text-caption text-content-muted">
+                  When enabled, offline prefetch alerts are texted to the contact phone above.
+                </span>
+              </span>
+            </label>
             <div>
               <p className="mb-1 text-xs font-medium text-content-muted">
                 Facility Time Zone

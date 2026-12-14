@@ -162,6 +162,14 @@ export function DeploymentDetailsModal({
                   value={deployment.siteContact?.ownerEmail?.trim() || '—'}
                 />
                 <DetailRow
+                  label="Contact Phone"
+                  value={deployment.siteContact?.ownerPhone?.trim() || '—'}
+                />
+                <DetailRow
+                  label="SMS Alerts"
+                  value={deployment.siteContact?.smsAlertsEnabled ? 'Enabled' : 'Off'}
+                />
+                <DetailRow
                   label="Facility Time Zone"
                   value={
                     deployment.siteContact?.timezone?.trim()

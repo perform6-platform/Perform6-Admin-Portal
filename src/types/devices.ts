@@ -129,6 +129,7 @@ export interface DeviceInventoryItem {
   ownerEmail?: string | null;
   siteAddress?: string | null;
   ownerPhone?: string | null;
+  smsAlertsEnabled?: boolean | null;
   facilityAddress?: string | null;
   facilityCity?: string | null;
   facilityState?: string | null;
@@ -205,6 +206,7 @@ export interface RegisteredDevice {
   ownerName?: string | null;
   ownerEmail?: string | null;
   ownerPhone?: string | null;
+  smsAlertsEnabled?: boolean | null;
   siteAddress?: string | null;
   facilityAddress?: string | null;
   facilityCity?: string | null;

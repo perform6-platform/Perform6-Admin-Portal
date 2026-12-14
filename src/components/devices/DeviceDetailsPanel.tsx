@@ -290,6 +290,7 @@ export function DeviceDetailsPanel({ device, className }: DeviceDetailsPanelProp
     ownerName: string;
     ownerEmail: string;
     ownerPhone: string | null;
+    smsAlertsEnabled: boolean;
     facilityAddress: string;
     facilityCity: string;
     facilityState: string;
@@ -368,6 +369,10 @@ export function DeviceDetailsPanel({ device, className }: DeviceDetailsPanelProp
         <DetailRow label="Contact Name" value={device.ownerName?.trim() || '—'} />
         <DetailRow label="Contact Email" value={device.ownerEmail?.trim() || '—'} />
         <DetailRow label="Contact Phone" value={device.ownerPhone?.trim() || '—'} />
+        <DetailRow
+          label="SMS Alerts"
+          value={device.smsAlertsEnabled ? 'Enabled' : 'Off'}
+        />
         <DetailRow
           label="Facility Address"
           value={

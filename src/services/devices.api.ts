@@ -108,6 +108,7 @@ export interface UpdateFacilityPayload {
   ownerName?: string;
   ownerEmail?: string;
   ownerPhone?: string | null;
+  smsAlertsEnabled?: boolean;
   facilityAddress?: string | null;
   facilityCity?: string | null;
   facilityState?: string | null;
