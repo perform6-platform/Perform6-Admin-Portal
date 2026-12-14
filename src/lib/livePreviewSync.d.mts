@@ -38,7 +38,9 @@ export function reconcilePreviewClock(
   now: number,
   wallNow: number,
 ): PreviewClock;
+/** Not applied to the player. Playback stays at 1x. */
 export function previewPlaybackRate(drift: number): number;
+/** True only when drift is at least 10s and `target` is already buffered. */
 export function canRealignAfterBuffering(
   target: number,
   actual: number,
