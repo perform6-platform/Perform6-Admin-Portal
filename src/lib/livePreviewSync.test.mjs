@@ -4,6 +4,7 @@ import {
   canRealignAfterBuffering,
   positionInClip,
   previewDrift,
+  previewPlayhead,
   previewPlaybackRate,
   readPreviewClock,
   reconcilePreviewClock,
@@ -99,6 +100,13 @@ test('rate correction has a dead band and a bounded rate, including across a loo
   assert.equal(previewPlaybackRate(previewDrift(0.2, 299.9, 300, true)), 1);
   near(previewPlaybackRate(10), 1.06);
   near(previewPlaybackRate(-10), 0.94);
+});
+
+test('the picture starts 8 seconds behind the device clock', () => {
+  near(previewPlayhead(215, 300, true), 207);
+  near(previewPlayhead(3, 300, true), 295);
+  near(previewPlayhead(5, 300, false), 0);
+  near(previewPlayhead(215, 300, false), 207);
 });
 
 test('stall recovery seeks only a large gap that is already buffered', () => {
