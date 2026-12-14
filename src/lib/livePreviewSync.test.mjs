@@ -101,10 +101,10 @@ test('rate correction has a dead band and a bounded rate, including across a loo
   near(previewPlaybackRate(-10), 0.94);
 });
 
-test('stall recovery never seeks into an unbuffered range or across a nearby loop phase', () => {
-  const buffered = { length: 1, start: () => 10, end: () => 25 };
-  assert.equal(canRealignAfterBuffering(20, 12, 300, true, buffered), true);
-  assert.equal(canRealignAfterBuffering(20, 18, 300, true, buffered), false);
-  assert.equal(canRealignAfterBuffering(25, 12, 300, true, buffered), false);
+test('stall recovery seeks only a large gap that is already buffered', () => {
+  const buffered = { length: 1, start: () => 10, end: () => 40 };
+  assert.equal(canRealignAfterBuffering(24, 12, 300, true, buffered), true);
+  assert.equal(canRealignAfterBuffering(20, 12, 300, true, buffered), false);
+  assert.equal(canRealignAfterBuffering(40, 20, 300, true, buffered), false);
   assert.equal(canRealignAfterBuffering(0, 298, 300, true, buffered), false);
 });

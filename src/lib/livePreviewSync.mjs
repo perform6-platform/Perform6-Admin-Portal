@@ -67,16 +67,19 @@ export function reconcilePreviewClock(previous, sample, now, wallNow) {
   };
 }
 
-/** Clock drift is corrected with bounded speed, never an 8-second seek. */
+/**
+ * Kept for tests. The preview player stays at 1x so remote MP4 read-ahead can
+ * fill; changing rate is what stalled the browser copy.
+ */
 export function previewPlaybackRate(drift) {
   if (!Number.isFinite(drift) || Math.abs(drift) <= 0.4) return 1;
   return 1 + Math.sign(drift) * Math.min(6, Math.ceil(Math.abs(drift) * 2)) / 100;
 }
 
-/** One recovery seek after a real stall, only if it cannot request an unbuffered range. */
+/** Rare seek after a stall: only a large gap that is already in the buffer. */
 export function canRealignAfterBuffering(target, actual, duration, loop, buffered) {
   if (!Number.isFinite(target) || !Number.isFinite(actual)) return false;
-  if (Math.abs(previewDrift(target, actual, duration, loop)) < 5) return false;
+  if (Math.abs(previewDrift(target, actual, duration, loop)) < 10) return false;
   const end = duration != null ? Math.min(target + 1, duration) : target + 1;
   if (end <= target) return false;
   for (let i = 0; i < buffered.length; i++) {
