@@ -3,8 +3,7 @@ import { ChevronDown, ChevronRight, Maximize, Minimize, Volume2, VolumeX } from 
 import { useDeviceLivePlayback } from '../../hooks/useMonitoring';
 import { resolveStorageUrl } from '../../lib/libraryType';
 import {
-  canRealignAfterBuffering,
-  positionInClip,
+  previewPlayhead,
   readPreviewClock,
   reconcilePreviewClock,
   shouldLoopPreview,
@@ -19,8 +18,7 @@ import { Badge, Modal, ModalBody } from '../ui';
 
 const POLL_MS = 8_000;
 const PREVIEW_TICK_MS = 250;
-const STALL_OVERLAY_MS = 500;
-type PreviewVideoState = 'loading' | 'playing' | 'buffering' | 'ended' | 'error';
+type PreviewVideoState = 'loading' | 'playing' | 'ended' | 'error';
 
 export interface LiveSyncPreviewModalProps {
   open: boolean;
@@ -102,8 +100,6 @@ export function LiveSyncPreviewModal({
   const stageRef = useRef<HTMLDivElement>(null);
   const clockRef = useRef<PreviewClock | null>(null);
   const appliedRef = useRef<{ video: HTMLVideoElement; playing: boolean } | null>(null);
-  const recoveryRef = useRef<{ video: HTMLVideoElement; at: number } | null>(null);
-  const stallTimerRef = useRef<number | null>(null);
   const [clock, setClock] = useState<PreviewClock | null>(null);
   const [videoState, setVideoState] = useState<{ key: string; state: PreviewVideoState } | null>(null);
   const [techOpen, setTechOpen] = useState(false);
@@ -121,11 +117,6 @@ export function LiveSyncPreviewModal({
     if (!open) {
       setClock(null);
       appliedRef.current = null;
-      recoveryRef.current = null;
-      if (stallTimerRef.current != null) {
-        window.clearTimeout(stallTimerRef.current);
-        stallTimerRef.current = null;
-      }
       setMuted(true);
       setHtmlMeta(null);
       setVideoState(null);
@@ -257,7 +248,7 @@ export function LiveSyncPreviewModal({
       const current = clockRef.current;
       // Reconcile the new device state before using its playhead on a transition.
       if (current?.key !== mediaKey || current.playing !== shouldPlay) return;
-      const target = positionInClip(
+      const target = previewPlayhead(
         readPreviewClock(current, performance.now()),
         Number.isFinite(video.duration) ? video.duration : null,
         video.loop,
@@ -288,38 +279,8 @@ export function LiveSyncPreviewModal({
   // Ordinary telemetry polls can adjust the clock but must never re-run a seek.
   }, [open, mediaKey, clockReady, clock?.playing, shouldPlay]);
 
-  const markBuffering = (video: HTMLVideoElement) => {
-    if (!shouldPlay || video.seeking || video.ended ||
-      video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return;
-    if (stallTimerRef.current != null) return;
-    const key = mediaKey;
-    stallTimerRef.current = window.setTimeout(() => {
-      stallTimerRef.current = null;
-      const current = videoRef.current;
-      if (current !== video || current.seeking || current.ended ||
-        current.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return;
-      setVideoState({ key, state: 'buffering' });
-    }, STALL_OVERLAY_MS);
-  };
-
-  const handlePlaying = (video: HTMLVideoElement) => {
-    if (stallTimerRef.current != null) {
-      window.clearTimeout(stallTimerRef.current);
-      stallTimerRef.current = null;
-    }
-    if (video.playbackRate !== 1) video.playbackRate = 1;
+  const handlePlaying = () => {
     setVideoState({ key: mediaKey, state: 'playing' });
-    if (!shouldPlay || video.seeking || clockRef.current?.key !== mediaKey) return;
-    const now = performance.now();
-    const lastRecovery = recoveryRef.current;
-    if (lastRecovery?.video === video && now - lastRecovery.at < 20_000) return;
-    const duration = Number.isFinite(video.duration) ? video.duration : null;
-    const target = positionInClip(readPreviewClock(clockRef.current, now), duration, loop);
-    if (canRealignAfterBuffering(target, video.currentTime, duration, loop, video.buffered)) {
-      recoveryRef.current = { video, at: now };
-      video.playbackRate = 1;
-      video.currentTime = target;
-    }
   };
 
   const toggleMute = () => {
@@ -410,16 +371,13 @@ export function LiveSyncPreviewModal({
                   const duration = event.currentTarget.duration;
                   setHtmlMeta({ key: mediaKey, duration: Number.isFinite(duration) && duration > 0 ? duration : null });
                 }}
-                onPlaying={(event) => handlePlaying(event.currentTarget)}
-                onWaiting={(event) => markBuffering(event.currentTarget)}
-                onStalled={(event) => markBuffering(event.currentTarget)}
+                onPlaying={handlePlaying}
                 onEnded={() => setVideoState({ key: mediaKey, state: 'ended' })}
                 onError={() => setVideoState({ key: mediaKey, state: 'error' })}
               />
-              {(previewState === 'error' || (shouldPlay && previewState !== 'playing')) && (
+              {(previewState === 'error' || previewState === 'ended' || (shouldPlay && previewState === 'loading')) && (
                 <p role="status" className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded bg-black/75 px-3 py-1 text-xs text-white">
                   {previewState === 'error' ? 'Browser preview unavailable'
-                    : previewState === 'buffering' ? 'Browser preview buffering'
                     : previewState === 'ended' ? 'Browser preview ended'
                     : 'Loading browser preview'}
                 </p>

@@ -29,7 +29,10 @@ export function shouldLoopPreview(policy: {
   touchState?: string | null;
   sameMedia: boolean;
 }): boolean;
+export const PREVIEW_RUNWAY_SEC: number;
 export function positionInClip(seconds: number, duration: number | null, loop: boolean): number;
+/** Picture position, 8s behind the device so the next range can download. */
+export function previewPlayhead(deviceSeconds: number, duration: number | null, loop: boolean): number;
 export function previewDrift(target: number, actual: number, duration: number | null, loop: boolean): number;
 export function readPreviewClock(clock: PreviewClock | null, now: number): number;
 export function reconcilePreviewClock(

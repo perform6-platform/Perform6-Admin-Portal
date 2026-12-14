@@ -1,6 +1,9 @@
 const MAX_SAMPLE_AGE_MS = 30_000;
 const CORRECTION_MS = 8_000;
 
+/** Keep the picture this far behind the device so the browser can read ahead. */
+export const PREVIEW_RUNWAY_SEC = 8;
+
 /** Match the deployed player policy, including older builds with no loop field. */
 export function shouldLoopPreview({ isHd, isXt, isBluefin, slot, touchState, sameMedia }) {
   if (isHd || (isXt && isBluefin)) return true;
@@ -17,6 +20,15 @@ export function positionInClip(seconds, duration, loop) {
   const position = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
   if (!(duration > 0) || !Number.isFinite(duration)) return position;
   return loop ? position % duration : Math.min(position, duration);
+}
+
+/** Video element start point. The seekbar stays on the device clock. */
+export function previewPlayhead(deviceSeconds, duration, loop) {
+  const seconds = Number.isFinite(deviceSeconds) ? deviceSeconds : 0;
+  const lagged = seconds - PREVIEW_RUNWAY_SEC;
+  if (!(duration > 0) || !Number.isFinite(duration)) return Math.max(0, lagged);
+  if (!loop) return Math.min(Math.max(0, lagged), duration);
+  return ((lagged % duration) + duration) % duration;
 }
 
 /** Compare phases across the loop boundary without making a full lap correction. */
