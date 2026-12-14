@@ -45,6 +45,7 @@ export interface Device {
   ownerName?: string | null;
   ownerEmail?: string | null;
   ownerPhone?: string | null;
+  smsAlertsEnabled?: boolean | null;
   siteAddress?: string | null;
   facilityAddress?: string | null;
   facilityCity?: string | null;

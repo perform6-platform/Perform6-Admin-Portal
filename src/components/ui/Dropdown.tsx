@@ -74,36 +74,44 @@ function useDropdownMenuPosition(
         return;
       }
 
+      // Round so subpixel rect noise cannot thrash setState on scroll/resize.
       const measured = menuRef.current?.offsetHeight ?? 0;
       const menuHeight = measured > 0 ? measured : 44;
-      let top = rect.bottom + gap;
-      const above = rect.top - gap - menuHeight;
+      let top = Math.round(rect.bottom + gap);
+      const above = Math.round(rect.top - gap - menuHeight);
       if (top + menuHeight > window.innerHeight - gap && above >= gap) top = above;
-
-      const left = rect.left;
+      const left = Math.round(rect.left);
+      const width = Math.round(rect.width);
 
       setPosition((current) => {
         if (
           current &&
           current.top === top &&
           current.left === left &&
-          current.width === rect.width
+          current.width === width
         ) {
           return current;
         }
-        return { top, left, width: rect.width };
+        return { top, left, width };
       });
     }
 
     updatePosition();
+    // Menu portals only after the first position commit — remasure once for flip/height.
+    const remasureId = window.requestAnimationFrame(() => {
+      updatePosition();
+    });
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
 
     return () => {
+      window.cancelAnimationFrame(remasureId);
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open, anchorRef, menuRef, position]);
+    // Intentionally omit `position`: including it re-ran this effect on every
+    // setPosition and caused Maximum update depth exceeded (Deployments Step 2).
+  }, [open, anchorRef, menuRef]);
 
   return position;
 }

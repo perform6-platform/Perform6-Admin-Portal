@@ -86,6 +86,8 @@ export interface DeviceSiteContact {
   ownerName: string;
   ownerEmail: string;
   ownerPhone?: string;
+  /** Opt-in: offline alert SMS to ownerPhone. Default false. */
+  smsAlertsEnabled?: boolean;
   facilityAddress: string;
   facilityCity: string;
   facilityState: string;
@@ -408,6 +410,7 @@ export interface DeploymentSiteContact {
   ownerName?: string | null;
   ownerEmail?: string | null;
   ownerPhone?: string | null;
+  smsAlertsEnabled?: boolean | null;
   facilityAddress?: string | null;
   facilityCity?: string | null;
   facilityState?: string | null;
