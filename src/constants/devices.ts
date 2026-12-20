@@ -17,6 +17,8 @@ export interface Device {
   model: string;
   serialNumber: string;
   firmware: string;
+  /** Startup file / runtime package version currently running on the player. */
+  startupVersion?: string;
   /** BrightSign / player MAC when reported by GET /devices. */
   macAddress?: string;
   /** LAN IP from pairing / heartbeat metadata. */

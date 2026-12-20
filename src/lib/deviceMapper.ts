@@ -130,6 +130,17 @@ function resolveSerialAndFirmware(item: {
   return { serialNumber, firmware };
 }
 
+function resolveStartupVersion(item: {
+  runtimeVersion?: string | null;
+  hardwareInfo?: Record<string, unknown> | null;
+}): string {
+  const hw = asRecord(item.hardwareInfo) ?? {};
+  const device = asRecord(hw.device) ?? {};
+  return (
+    readString(item.runtimeVersion, hw.runtimeVersion, device.runtimeVersion) || '—'
+  );
+}
+
 function resolveMacAddress(item: {
   macAddress?: string | null;
   hardwareInfo?: Record<string, unknown> | null;
@@ -175,6 +186,7 @@ export function mapInventoryItem(item: DeviceInventoryItem): Device {
     model: item.model?.trim() || '—',
     serialNumber,
     firmware,
+    startupVersion: resolveStartupVersion(item),
     macAddress: resolveMacAddress(item),
     ipAddress: item.ipAddress ?? item.lanIpAddress ?? null,
     uptime: '—',
@@ -270,6 +282,7 @@ export function mapRegisteredDevice(device: RegisteredDevice): Device {
     model: device.model || hardwareProfile || '—',
     serialNumber: device.serialNumber || '—',
     firmware: device.firmwareVersion || device.health?.firmwareVersion || '—',
+    startupVersion: device.runtimeVersion?.trim() || '—',
     ipAddress:
       device.ipAddress?.trim() ||
       device.lanIpAddress?.trim() ||
