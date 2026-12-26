@@ -52,6 +52,7 @@ import {
   composeSiteAddress,
   titleCaseEnumLabel,
 } from '../../lib/facilityLocation';
+import { isSiteContactValid } from '../../lib/siteContactValidation';
 import { useFacilityTimezoneLookup } from '../../hooks/useFacilityTimezoneLookup';
 import { cn } from '../../lib/cn';
 import { createId } from '../../lib/createId';
@@ -517,20 +518,17 @@ export function NewDeploymentForm({ onSuccess }: NewDeploymentFormProps) {
   }
 
   function siteContactValid(): boolean {
-    const email = ownerEmail.trim();
-    if (!ownerName.trim() || !email) return false;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
-    if (
-      !facilityAddress.trim() ||
-      !facilityCity.trim() ||
-      !facilityState.trim() ||
-      !facilityZip.trim() ||
-      !facilityTimezone.trim()
-    ) {
-      return false;
-    }
-    if (smsAlertsEnabled && !ownerPhone.trim()) return false;
-    return true;
+    return isSiteContactValid({
+      ownerName,
+      ownerEmail,
+      ownerPhone,
+      smsAlertsEnabled,
+      facilityAddress,
+      facilityCity,
+      facilityState,
+      facilityZip,
+      timezone: facilityTimezone,
+    });
   }
 
   function buildSiteContact() {

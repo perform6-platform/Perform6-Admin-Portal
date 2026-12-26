@@ -122,8 +122,10 @@ export function suggestTimezonesForFacility(input: {
 }
 
 /**
- * Generic US zone letters. These stay correct year-round.
- * Standard/daylight names (EST, PDT) are intentionally unused.
+ * Year-round zone labels. US uses generic letters (ET, PT).
+ * DST regions use the standard/daylight pair so the label stays correct
+ * in both seasons. Date-specific names such as GMT-only or BST-only are unused.
+ * Stored schedule values remain the IANA identifier.
  */
 const GENERIC_TIME_ZONE_ABBR: Record<string, string> = {
   'America/New_York': 'ET',
@@ -154,6 +156,57 @@ const GENERIC_TIME_ZONE_ABBR: Record<string, string> = {
   'Pacific/Honolulu': 'HT',
   'America/Puerto_Rico': 'AT',
   'America/St_Thomas': 'AT',
+  'Europe/London': 'GMT/BST',
+  'Europe/Belfast': 'GMT/BST',
+  'Europe/Guernsey': 'GMT/BST',
+  'Europe/Isle_of_Man': 'GMT/BST',
+  'Europe/Jersey': 'GMT/BST',
+  'Europe/Dublin': 'GMT/IST',
+  'Europe/Lisbon': 'WET/WEST',
+  'Atlantic/Canary': 'WET/WEST',
+  'Atlantic/Faroe': 'WET/WEST',
+  'Atlantic/Madeira': 'WET/WEST',
+  'Europe/Paris': 'CET/CEST',
+  'Europe/Berlin': 'CET/CEST',
+  'Europe/Amsterdam': 'CET/CEST',
+  'Europe/Brussels': 'CET/CEST',
+  'Europe/Madrid': 'CET/CEST',
+  'Europe/Rome': 'CET/CEST',
+  'Europe/Zurich': 'CET/CEST',
+  'Europe/Vienna': 'CET/CEST',
+  'Europe/Stockholm': 'CET/CEST',
+  'Europe/Oslo': 'CET/CEST',
+  'Europe/Copenhagen': 'CET/CEST',
+  'Europe/Warsaw': 'CET/CEST',
+  'Europe/Prague': 'CET/CEST',
+  'Europe/Budapest': 'CET/CEST',
+  'Europe/Athens': 'EET/EEST',
+  'Europe/Bucharest': 'EET/EEST',
+  'Europe/Helsinki': 'EET/EEST',
+  'Europe/Kyiv': 'EET/EEST',
+  'Europe/Riga': 'EET/EEST',
+  'Europe/Sofia': 'EET/EEST',
+  'Europe/Tallinn': 'EET/EEST',
+  'Europe/Vilnius': 'EET/EEST',
+  UTC: 'UTC',
+  'Atlantic/Reykjavik': 'GMT',
+  'Asia/Dubai': 'GST',
+  'Asia/Karachi': 'PKT',
+  'Asia/Kolkata': 'IST',
+  'Asia/Dhaka': 'BST',
+  'Asia/Bangkok': 'ICT',
+  'Asia/Singapore': 'SGT',
+  'Asia/Hong_Kong': 'HKT',
+  'Asia/Shanghai': 'CST',
+  'Asia/Tokyo': 'JST',
+  'Asia/Seoul': 'KST',
+  'Australia/Perth': 'AWST',
+  'Australia/Adelaide': 'ACST/ACDT',
+  'Australia/Darwin': 'ACST',
+  'Australia/Brisbane': 'AEST',
+  'Australia/Sydney': 'AEST/AEDT',
+  'Australia/Melbourne': 'AEST/AEDT',
+  'Pacific/Auckland': 'NZST/NZDT',
 };
 
 /** Portal label only. The stored schedule value stays the IANA name. */

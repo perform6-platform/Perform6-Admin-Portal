@@ -19,6 +19,7 @@ import {
   resolveDeploymentScreens,
 } from '../../lib/deploymentDisplay';
 import { composeSiteAddress } from '../../lib/facilityLocation';
+import { isSiteContactValid } from '../../lib/siteContactValidation';
 import { useFacilityTimezoneLookup } from '../../hooks/useFacilityTimezoneLookup';
 import { DEFAULT_DEPLOYMENT_SCREENS } from '../../lib/screenCategoryDefaults';
 import {
@@ -358,15 +359,17 @@ export function EditDeploymentModal({
   const hasLinkedDevices = (source?.devices?.length ?? 0) > 0;
   const facilityValid =
     !hasLinkedDevices ||
-    (Boolean(ownerName.trim()) &&
-      Boolean(ownerEmail.trim()) &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail.trim()) &&
-      Boolean(facilityAddress.trim()) &&
-      Boolean(facilityCity.trim()) &&
-      Boolean(facilityState.trim()) &&
-      Boolean(facilityZip.trim()) &&
-      Boolean(facilityTimezone.trim()) &&
-      (!smsAlertsEnabled || Boolean(ownerPhone.trim())));
+    isSiteContactValid({
+      ownerName,
+      ownerEmail,
+      ownerPhone,
+      smsAlertsEnabled,
+      facilityAddress,
+      facilityCity,
+      facilityState,
+      facilityZip,
+      timezone: facilityTimezone,
+    });
 
   const rotationValid =
     rotationMode === 'DEVICE'

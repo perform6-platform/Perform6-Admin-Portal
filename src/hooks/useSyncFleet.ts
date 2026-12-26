@@ -42,6 +42,7 @@ export function useSyncDeviceDetail(deviceId: string | null) {
           row.downloadStatus === 'MISSING' ||
           row.downloadStatus === 'FAILED' ||
           row.downloadStatus === 'DOWNLOADING' ||
+          row.downloadStatus === 'REALIZING' ||
           row.downloadStatus === 'QUEUED',
       );
       return unsettled ? 2_000 : 15_000;

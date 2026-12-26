@@ -11,7 +11,10 @@
     "typecheck": "tsc --noEmit",
     "test:card-recovery": "node --test src/lib/cardRecoveryStatus.test.mjs",
     "test:media-catalog": "node --test src/lib/mediaCatalog.test.mjs",
-    "test:live-preview": "node --test src/lib/livePreviewSync.test.mjs"
+    "test:live-preview": "node --test src/lib/livePreviewSync.test.mjs",
+    "test:content-syncing": "node --test src/lib/contentSyncingStatus.test.mjs",
+    "test:facility-location": "node --test src/lib/facilityLocation.test.mjs",
+    "test:site-contact": "node --test src/lib/siteContactValidation.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.1",

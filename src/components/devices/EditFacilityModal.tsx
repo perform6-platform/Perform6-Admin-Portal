@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Device } from '../../constants/devices';
 import { useFacilityTimezoneLookup } from '../../hooks/useFacilityTimezoneLookup';
+import { isSiteContactValid } from '../../lib/siteContactValidation';
 import { Button, Dropdown, Input, Modal, ModalBody } from '../ui';
 
 export interface EditFacilityModalProps {
@@ -95,15 +96,20 @@ export function EditFacilityModal({
     });
   }
 
-  const canSave =
-    Boolean(ownerName.trim()) &&
-    Boolean(ownerEmail.trim()) &&
-    Boolean(facilityAddress.trim()) &&
-    Boolean(facilityCity.trim()) &&
-    Boolean(facilityState.trim()) &&
-    Boolean(facilityZip.trim()) &&
-    Boolean(timezone.trim()) &&
-    (!smsAlertsEnabled || Boolean(ownerPhone.trim()));
+  const canSave = isSiteContactValid(
+    {
+      ownerName,
+      ownerEmail,
+      ownerPhone,
+      smsAlertsEnabled,
+      facilityAddress,
+      facilityCity,
+      facilityState,
+      facilityZip,
+      timezone,
+    },
+    { requireEmailFormat: false },
+  );
 
   return (
     <Modal
