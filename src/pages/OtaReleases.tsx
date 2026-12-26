@@ -75,6 +75,15 @@ function otaStatusLabel(row: OtaFleetDeviceRow): string {
   }
 }
 
+/** Keep table rows fixed while heartbeats refresh fleet data. */
+function compareOtaFleetRows(a: OtaFleetDeviceRow, b: OtaFleetDeviceRow): number {
+  const labelA = (a.deviceName || a.serialNumber || a.deviceId || '').toLowerCase();
+  const labelB = (b.deviceName || b.serialNumber || b.deviceId || '').toLowerCase();
+  const byLabel = labelA.localeCompare(labelB, undefined, { sensitivity: 'base' });
+  if (byLabel !== 0) return byLabel;
+  return (a.deviceId || '').localeCompare(b.deviceId || '');
+}
+
 function otaStatusVariant(
   status: string | null,
 ): 'success' | 'danger' | 'warning' | 'neutral' | 'brand' {
@@ -178,6 +187,11 @@ export default function OtaReleases() {
     }
     return map;
   }, [startupFiles]);
+
+  const otaDevices = useMemo(() => {
+    const rows = otaFleet?.devices ?? [];
+    return [...rows].sort(compareOtaFleetRows);
+  }, [otaFleet?.devices]);
 
   const handleDeploy = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -343,14 +357,14 @@ export default function OtaReleases() {
                     </tr>
                   </thead>
                   <tbody>
-                    {otaFleet.devices.length === 0 ? (
+                    {otaDevices.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-6 text-content-muted">
                           No active devices registered yet.
                         </td>
                       </tr>
                     ) : (
-                      otaFleet.devices.map((row) => (
+                      otaDevices.map((row) => (
                         <tr key={row.deviceId} className="border-t border-slate-100">
                           <td className="px-4 py-3">
                             <div className="font-medium text-content-primary">
