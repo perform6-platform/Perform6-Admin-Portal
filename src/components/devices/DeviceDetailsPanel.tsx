@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, Link2, Link2Off, Ban, RotateCcw, MemoryStick } from 'lucide-react';
 import type { Device } from '../../constants/devices';
 import { useToast } from '../../context/ToastContext';
@@ -15,6 +15,8 @@ import {
 import { cn } from '../../lib/cn';
 import {
   CARD_RECOVERY_REVOKE_WARNING,
+  CARD_RECOVERY_SUCCESS_VISIBLE_MS,
+  cardRecoveryDisplayStatus,
   cardRecoveryStatusDetail,
   cardRecoveryStatusHeadline,
   normalizeCardRecoveryStatus,
@@ -81,6 +83,7 @@ export function DeviceDetailsPanel({ device, className }: DeviceDetailsPanelProp
   const [facilityOpen, setFacilityOpen] = useState(false);
   const [cardRecoveryOpen, setCardRecoveryOpen] = useState(false);
   const [isExportingSchedule, setIsExportingSchedule] = useState(false);
+  const [recoveryNowMs, setRecoveryNowMs] = useState(() => Date.now());
 
   const registeredDeviceId = device?.deviceId ?? null;
   const isRegistered =
@@ -95,6 +98,19 @@ export function DeviceDetailsPanel({ device, className }: DeviceDetailsPanelProp
   } = useDeviceCardRecovery(registeredDeviceId, {
     enabled: canUseCardRecovery,
   });
+
+  useEffect(() => {
+    if (cardRecovery?.state !== 'used' || !cardRecovery.usedAt) return;
+    const usedAtMs = Date.parse(cardRecovery.usedAt);
+    if (Number.isNaN(usedAtMs)) return;
+    const remainingMs = usedAtMs + CARD_RECOVERY_SUCCESS_VISIBLE_MS - Date.now();
+    if (remainingMs <= 0) {
+      setRecoveryNowMs(Date.now());
+      return;
+    }
+    const timer = window.setTimeout(() => setRecoveryNowMs(Date.now()), remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [cardRecovery?.state, cardRecovery?.usedAt]);
 
   if (!device) {
     return (
@@ -111,11 +127,14 @@ export function DeviceDetailsPanel({ device, className }: DeviceDetailsPanelProp
   const canAttach = isRegistered && !isAttached && !isDisabled && !needsRepair;
   const canRestore = Boolean(registeredDeviceId) && (isDisabled || needsRepair);
   const axes = formatDeviceContentAxes(device);
-  const recoveryStatus = normalizeCardRecoveryStatus(
-    cardRecovery,
-    isCardRecoveryError
-      ? getApiErrorMessage(cardRecoveryError, 'Could not load card recovery status')
-      : null,
+  const recoveryStatus = cardRecoveryDisplayStatus(
+    normalizeCardRecoveryStatus(
+      cardRecovery,
+      isCardRecoveryError
+        ? getApiErrorMessage(cardRecoveryError, 'Could not load card recovery status')
+        : null,
+    ),
+    recoveryNowMs,
   );
   const recoveryAllowed = recoveryStatus.state === 'allowed';
   const recoveryExpiresLabel = (() => {
@@ -357,6 +376,10 @@ export function DeviceDetailsPanel({ device, className }: DeviceDetailsPanelProp
         <DetailRow label="Serial Number" value={device.serialNumber} />
         <DetailRow label="Model" value={device.model} />
         <DetailRow label="Firmware" value={device.firmware} />
+        <DetailRow
+          label="Startup Version"
+          value={device.startupVersion?.trim() || '—'}
+        />
         <DetailRow
           label="LAN IP"
           value={device.ipAddress?.trim() || '—'}

@@ -146,12 +146,33 @@ function mediaStatusVariant(status: RequiredMediaRow['downloadStatus']) {
     case 'FAILED':
       return 'danger';
     case 'DOWNLOADING':
+    case 'REALIZING':
       return 'brand';
     case 'QUEUED':
       return 'neutral';
     default:
       return 'warning';
   }
+}
+
+function mediaStatusLabel(status: RequiredMediaRow['downloadStatus']): string {
+  if (status === 'REALIZING') return 'Processing for playback';
+  if (status === 'CACHED') return 'CACHED';
+  return status ?? 'MISSING';
+}
+
+function failureTitle(
+  item: { mediaVersionId: string; title?: string | null },
+  requiredMedia: RequiredMediaRow[],
+): string {
+  const fromApi = item.title?.trim();
+  if (fromApi) return fromApi;
+  const fromRequired = requiredMedia
+    .find((row) => row.mediaVersionId === item.mediaVersionId)
+    ?.title?.trim();
+  if (fromRequired) return fromRequired;
+  const shortId = item.mediaVersionId?.slice(0, 8);
+  return shortId ? `Media ${shortId}` : 'Media';
 }
 
 /** Keep table rows fixed while downloads/heartbeats refresh fleet data. */
@@ -187,14 +208,18 @@ const MEDIA_STATUS_RANK: Record<RequiredMediaRow['downloadStatus'], number> = {
   MISSING: 0,
   QUEUED: 1,
   DOWNLOADING: 2,
-  FAILED: 3,
-  CACHED: 4,
+  REALIZING: 3,
+  FAILED: 4,
+  CACHED: 5,
 };
 
 function mediaProgressValue(row: RequiredMediaRow): number {
   if (row.downloadStatus === 'CACHED') return 100;
   if (row.downloadStatus === 'QUEUED') return 0;
   const pct = downloadPercent(row.bytesDownloaded, row.totalBytes ?? row.fileSize);
+  if (row.downloadStatus === 'REALIZING') {
+    return pct == null ? 99 : Math.min(99, pct);
+  }
   return pct ?? -1;
 }
 
@@ -343,7 +368,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
       onSort: () => toggleMediaSort('downloadStatus'),
       render: (row) => (
         <Badge variant={mediaStatusVariant(row.downloadStatus)}>
-          {row.downloadStatus ?? 'MISSING'}
+          {mediaStatusLabel(row.downloadStatus)}
         </Badge>
       ),
     },
@@ -355,7 +380,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
       onSort: () => toggleMediaSort('progress'),
       render: (row) => {
         if (row.downloadStatus === 'CACHED') {
-          return <ProgressBar percent={100} label="100%" />;
+          return <ProgressBar percent={100} label="Playable" />;
         }
         if (row.downloadStatus === 'QUEUED') {
           return <ProgressBar percent={0} label="Waiting…" />;
@@ -363,6 +388,16 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
 
         const sizeForPct = row.totalBytes ?? row.fileSize;
         const pct = downloadPercent(row.bytesDownloaded, sizeForPct);
+
+        if (row.downloadStatus === 'REALIZING') {
+          const realizingPct = pct == null ? 99 : Math.min(99, pct);
+          return (
+            <ProgressBar
+              percent={realizingPct}
+              label="Processing for playback"
+            />
+          );
+        }
 
         if (row.downloadStatus === 'DOWNLOADING') {
           if (pct == null || Number(row.bytesDownloaded) <= 0) {
@@ -459,7 +494,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-lg bg-surface-muted p-4">
-          <p className="text-caption text-content-secondary">Progress</p>
+          <p className="text-caption text-content-secondary">Playable</p>
           <p className="text-lg font-semibold">
             {device.cachedCount ?? 0}/{device.expectedCount ?? 0} ({device.progressPercent ?? 0}
             %)
@@ -497,7 +532,9 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
       {device.activeDownload?.mediaVersionId && (
         <div className="rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm dark:border-brand-600/30 dark:bg-brand-600/10">
           <p>
-            Downloading{' '}
+            {device.activeDownload.phase === 'REALIZING'
+              ? 'Processing for playback '
+              : 'Downloading '}
             <span className="font-mono text-xs">
               {device.activeDownload.mediaVersionId.slice(0, 8)}…
             </span>
@@ -513,17 +550,31 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
             {device.activeDownload.totalBytes
               ? ` / ${formatBytes(device.activeDownload.totalBytes)}`
               : ''}
-            {activePct != null ? ` · ${activePct}%` : ''}
+            {activePct != null
+            ? ` · ${
+                device.activeDownload.phase === 'REALIZING'
+                  ? Math.min(99, activePct)
+                  : activePct
+              }%`
+            : ''}
           </p>
           {activePct != null ? (
             <div className="mt-3">
-              <ProgressBar percent={activePct} />
+              <ProgressBar
+                percent={
+                  device.activeDownload.phase === 'REALIZING'
+                    ? Math.min(99, activePct)
+                    : activePct
+                }
+              />
             </div>
           ) : (
             <p className="mt-1 text-caption text-content-secondary">
-              {device.activeDownload.phase === 'START'
-                ? 'Starting transfer…'
-                : 'Transfer in progress…'}
+              {device.activeDownload.phase === 'REALIZING'
+                ? 'Processing for playback…'
+                : device.activeDownload.phase === 'START'
+                  ? 'Starting transfer…'
+                  : 'Transfer in progress…'}
             </p>
           )}
         </div>
@@ -531,8 +582,12 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
 
       <div>
         <h3 className="mb-2 text-sm font-semibold text-content-primary">
-          Required media (SD cache / media pool + weekly prefetch)
+          Required media (playable files + weekly prefetch)
         </h3>
+        <p className="mb-2 text-caption text-content-secondary">
+          CACHED means a verified playable file. Staged pool objects stay in Processing for
+          playback until realization finishes.
+        </p>
         <Table
           columns={mediaColumns}
           data={requiredMedia}
@@ -550,17 +605,19 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
           </p>
           <ul className="space-y-2 text-sm text-content-secondary">
             {failedDownloads.slice(0, 5).map((item) => {
-              const title =
-                requiredMedia.find((row) => row.mediaVersionId === item.mediaVersionId)
-                  ?.title ?? null;
+              const title = failureTitle(item, requiredMedia);
+              const context = [item.program, item.category]
+                .filter((value, index, list) => Boolean(value) && list.indexOf(value) === index)
+                .join(' · ');
               return (
                 <li
                   key={`${item.syncJobId}-${item.mediaVersionId}-${item.createdAt}`}
                   className="rounded-lg border border-danger/20 bg-danger/5 p-2"
                 >
-                  <div className="font-medium text-content-primary">
-                    {title ?? 'Unknown title'}
-                  </div>
+                  <div className="font-medium text-content-primary">{title}</div>
+                  {context ? (
+                    <div className="mt-0.5 text-caption text-content-secondary">{context}</div>
+                  ) : null}
                   <div className="mt-0.5 font-mono text-xs text-content-muted">
                     {item.mediaVersionId?.slice(0, 8)}…
                   </div>
@@ -675,7 +732,7 @@ export default function ContentSyncing() {
     },
     {
       key: 'synced',
-      header: 'Synced',
+      header: 'Playable',
       render: (row) => `${row.cachedCount}/${row.expectedCount}`,
     },
     {

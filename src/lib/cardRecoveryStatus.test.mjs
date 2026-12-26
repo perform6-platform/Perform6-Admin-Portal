@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   CARD_RECOVERY_REVOKE_WARNING,
+  CARD_RECOVERY_SUCCESS_VISIBLE_MS,
+  cardRecoveryDisplayStatus,
   cardRecoveryStatusDetail,
   cardRecoveryStatusHeadline,
   normalizeCardRecoveryStatus,
@@ -81,5 +83,29 @@ describe('card recovery status UI helpers', () => {
 
   it('confirm copy always warns that the old token is revoked', () => {
     assert.match(CARD_RECOVERY_REVOKE_WARNING, /token is revoked/i);
+  });
+
+  it('keeps the success panel for 15 minutes, then restores the idle card recovery state', () => {
+    const usedAt = '2026-12-21T10:00:00.000Z';
+    const status = normalizeCardRecoveryStatus({
+      state: 'used',
+      allowed: false,
+      usedAt,
+      expiresAt: '2026-12-21T10:15:00.000Z',
+      approvedAt: '2026-12-21T09:50:00.000Z',
+      approvedByUserId: 'admin-1',
+      grantId: 'g1',
+      cancelledAt: null,
+      claimedFromIp: '203.0.113.9',
+    });
+    const usedAtMs = Date.parse(usedAt);
+    const stillVisible = cardRecoveryDisplayStatus(status, usedAtMs + CARD_RECOVERY_SUCCESS_VISIBLE_MS - 1);
+    assert.equal(stillVisible.state, 'used');
+    assert.equal(cardRecoveryStatusHeadline(stillVisible), 'Recovery used successfully');
+
+    const restored = cardRecoveryDisplayStatus(status, usedAtMs + CARD_RECOVERY_SUCCESS_VISIBLE_MS);
+    assert.equal(restored.state, 'none');
+    assert.equal(cardRecoveryStatusHeadline(restored), 'Card recovery');
+    assert.match(cardRecoveryStatusDetail(restored), /blank startup card/i);
   });
 });

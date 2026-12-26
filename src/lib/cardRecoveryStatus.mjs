@@ -1,6 +1,21 @@
 export const CARD_RECOVERY_REVOKE_WARNING =
   'When the replacement card successfully claims credentials, the old card’s API token is revoked immediately and that player can no longer authenticate.';
 
+/** Keep the green success confirmation visible, then restore the idle panel. */
+export const CARD_RECOVERY_SUCCESS_VISIBLE_MS = 15 * 60 * 1000;
+
+export function cardRecoveryDisplayStatus(status, nowMs = Date.now()) {
+  if (status?.state !== 'used' || !status.usedAt) return status;
+  const usedAtMs = Date.parse(status.usedAt);
+  if (Number.isNaN(usedAtMs)) return status;
+  if (nowMs - usedAtMs < CARD_RECOVERY_SUCCESS_VISIBLE_MS) return status;
+  return {
+    ...status,
+    state: 'none',
+    allowed: false,
+  };
+}
+
 export function normalizeCardRecoveryStatus(input, errorMessage) {
   if (errorMessage) {
     return {

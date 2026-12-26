@@ -110,6 +110,8 @@ export interface DeviceInventoryItem {
   registeredAt: string | null;
   pairingCode: string | null;
   firmwareVersion?: string | null;
+  /** Startup package version currently reported by the player. */
+  runtimeVersion?: string | null;
   macAddress?: string | null;
   ipAddress?: string | null;
   lanIpAddress?: string | null;

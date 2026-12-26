@@ -135,7 +135,7 @@ export default function ResetPassword() {
             </div>
           </div>
 
-          <p className="shrink-0 text-xs text-white/45">© 2026 Perform6. All rights reserved.</p>
+          <p className="shrink-0 text-xs text-white/45">© {new Date().getFullYear()} Perform6. All rights reserved.</p>
         </div>
       </div>
 

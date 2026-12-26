@@ -3,6 +3,7 @@ export type SyncFleetStatus = 'IDLE' | 'DOWNLOADING' | 'SYNCING' | 'FAILED' | 'C
 export type RequiredMediaStatus =
   | 'CACHED'
   | 'DOWNLOADING'
+  | 'REALIZING'
   | 'QUEUED'
   | 'FAILED'
   | 'MISSING';
@@ -107,6 +108,9 @@ export interface SyncDeviceDetail {
   }>;
   failedDownloads: Array<{
     mediaVersionId: string;
+    title?: string | null;
+    category?: string | null;
+    program?: string | null;
     errorMessage: string | null;
     createdAt: string;
     syncJobId: string;

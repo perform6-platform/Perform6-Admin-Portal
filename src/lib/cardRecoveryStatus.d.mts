@@ -20,6 +20,12 @@ export interface CardRecoveryStatusView {
 }
 
 export const CARD_RECOVERY_REVOKE_WARNING: string;
+export const CARD_RECOVERY_SUCCESS_VISIBLE_MS: number;
+
+export function cardRecoveryDisplayStatus(
+  status: CardRecoveryStatusView,
+  nowMs?: number,
+): CardRecoveryStatusView;
 
 export function normalizeCardRecoveryStatus(
   input: Partial<CardRecoveryStatusView> | null | undefined,
