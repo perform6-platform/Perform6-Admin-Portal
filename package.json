@@ -14,7 +14,8 @@
     "test:live-preview": "node --test src/lib/livePreviewSync.test.mjs",
     "test:content-syncing": "node --test src/lib/contentSyncingStatus.test.mjs",
     "test:facility-location": "node --test src/lib/facilityLocation.test.mjs",
-    "test:site-contact": "node --test src/lib/siteContactValidation.test.mjs"
+    "test:site-contact": "node --test src/lib/siteContactValidation.test.mjs",
+    "test:ota-fleet-sort": "node --test src/lib/otaFleetSort.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.1",
