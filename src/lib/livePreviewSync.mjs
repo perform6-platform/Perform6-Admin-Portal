@@ -59,7 +59,6 @@ export function reconcilePreviewClock(previous, sample, now, wallNow) {
     ? Math.max(0, Math.min(MAX_SAMPLE_AGE_MS, wallNow - timestamp))
     : 0;
   const sameMedia = previous?.key === key;
-  if (!fresh && sameMedia && !previous.playing && !previous.fresh) return previous;
   const advancing = fresh && playing && !ended;
   const previousPosition = sameMedia ? readPreviewClock(previous, now) : 0;
   const target = ended && !loop && duration != null
@@ -72,7 +71,7 @@ export function reconcilePreviewClock(previous, sample, now, wallNow) {
     previous.duration === duration && previous.loop === loop;
   return {
     key, sampleKey, duration, loop, fresh, playing: advancing, anchorAt: now,
-    anchor: !fresh && sameMedia ? previousPosition : smooth ? previousPosition : target,
+    anchor: smooth ? previousPosition : target,
     correction: smooth
       ? Math.max(-2, Math.min(2, previewDrift(target, previousPosition, duration, loop)))
       : 0,

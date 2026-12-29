@@ -99,7 +99,7 @@ export function LiveSyncPreviewModal({
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const clockRef = useRef<PreviewClock | null>(null);
-  const appliedRef = useRef<{ video: HTMLVideoElement; playing: boolean } | null>(null);
+  const appliedRef = useRef<{ video: HTMLVideoElement; playing: boolean; lastReported: boolean } | null>(null);
   const [clock, setClock] = useState<PreviewClock | null>(null);
   const [videoState, setVideoState] = useState<{ key: string; state: PreviewVideoState } | null>(null);
   const [techOpen, setTechOpen] = useState(false);
@@ -153,6 +153,8 @@ export function LiveSyncPreviewModal({
   const mediaTitle = screen?.title || fallbackTitle || screenKey;
   const fresh = data?.isLive === true && !data.isStale && !isError;
   const isLive = Boolean(fresh && screen && fileUrl);
+  const lastReported = Boolean(screen && !fresh);
+  const positionLabel = lastReported ? 'Last reported playback position' : 'Device playback position';
   const copy = resolvePreviewCopy(screenKey, screen?.source, deviceModel);
   const outputLabel = isHd
     ? HD226_OUTPUT_LABEL
@@ -192,8 +194,8 @@ export function LiveSyncPreviewModal({
   const clockReady = clock?.key === mediaKey;
   const shownSec = clockReady ? readPreviewClock(clock, nowMs) : 0;
   const previewState = videoState?.key === mediaKey ? videoState.state : 'loading';
-  const playbackStatus = !screen ? 'Stopped'
-    : !fresh ? 'Waiting for device'
+  const playbackStatus = !fresh ? 'Waiting for device'
+    : !screen ? 'Stopped'
     : ended ? 'Ended'
     : screen.isPlaying ? 'Playing' : 'Paused';
   const progress =
@@ -240,7 +242,8 @@ export function LiveSyncPreviewModal({
     const video = videoRef.current;
     if (!open || !video || !clockReady) return;
     const alreadyApplied = appliedRef.current;
-    if (alreadyApplied?.video === video && alreadyApplied.playing === shouldPlay) return;
+    if (alreadyApplied?.video === video && alreadyApplied.playing === shouldPlay &&
+        alreadyApplied.lastReported === lastReported) return;
 
     let cancelled = false;
     const apply = () => {
@@ -248,14 +251,15 @@ export function LiveSyncPreviewModal({
       const current = clockRef.current;
       // Reconcile the new device state before using its playhead on a transition.
       if (current?.key !== mediaKey || current.playing !== shouldPlay) return;
-      const target = previewPlayhead(
-        readPreviewClock(current, performance.now()),
+      const reportedPosition = readPreviewClock(current, performance.now());
+      const target = lastReported ? reportedPosition : previewPlayhead(
+        reportedPosition,
         Number.isFinite(video.duration) ? video.duration : null,
         video.loop,
       );
       video.playbackRate = 1;
       if (Math.abs(video.currentTime - target) > 0.1) video.currentTime = target;
-      appliedRef.current = { video, playing: shouldPlay };
+      appliedRef.current = { video, playing: shouldPlay, lastReported };
       if (shouldPlay) {
         setVideoState({ key: mediaKey, state: 'loading' });
         void video.play().catch((error: unknown) => {
@@ -277,7 +281,7 @@ export function LiveSyncPreviewModal({
       video.removeEventListener('loadedmetadata', apply);
     };
   // Ordinary telemetry polls can adjust the clock but must never re-run a seek.
-  }, [open, mediaKey, clockReady, clock?.playing, shouldPlay]);
+  }, [open, mediaKey, clockReady, clock?.playing, shouldPlay, lastReported]);
 
   const handlePlaying = () => {
     setVideoState({ key: mediaKey, state: 'playing' });
@@ -314,6 +318,8 @@ export function LiveSyncPreviewModal({
         <div className="flex flex-wrap items-center gap-2">
           {isLive ? (
             <Badge variant="success">Live device telemetry</Badge>
+          ) : lastReported ? (
+            <Badge variant="warning">Last reported playback</Badge>
           ) : (
             <Badge variant="warning">Waiting for device telemetry</Badge>
           )}
@@ -375,7 +381,12 @@ export function LiveSyncPreviewModal({
                 onEnded={() => setVideoState({ key: mediaKey, state: 'ended' })}
                 onError={() => setVideoState({ key: mediaKey, state: 'error' })}
               />
-              {(previewState === 'error' || previewState === 'ended' || (shouldPlay && previewState === 'loading')) && (
+              {lastReported && (
+                <p role="status" className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded bg-black/75 px-3 py-1 text-xs text-white">
+                  Last reported playback · Waiting for device
+                </p>
+              )}
+              {!lastReported && (previewState === 'error' || previewState === 'ended' || (shouldPlay && previewState === 'loading')) && (
                 <p role="status" className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded bg-black/75 px-3 py-1 text-xs text-white">
                   {previewState === 'error' ? 'Browser preview unavailable'
                     : previewState === 'ended' ? 'Browser preview ended'
@@ -389,7 +400,7 @@ export function LiveSyncPreviewModal({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(progress * 100)}
-                  aria-label="Device playback position"
+                  aria-label={positionLabel}
                 >
                   <div
                     className="h-full rounded-full bg-white"
@@ -443,7 +454,7 @@ export function LiveSyncPreviewModal({
 
         <div className="rounded-lg border border-surface-border bg-surface-muted/40 px-4 py-3">
           <p className="text-caption font-medium uppercase tracking-wide text-content-muted">
-            Primary playback
+            {lastReported ? 'Last reported playback' : 'Primary playback'}
           </p>
           <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
@@ -457,7 +468,7 @@ export function LiveSyncPreviewModal({
               <dd className="text-body-sm font-medium text-content-primary">{playbackStatus}</dd>
             </div>
             <div>
-              <dt className="text-caption text-content-secondary">Device playback position</dt>
+              <dt className="text-caption text-content-secondary">{positionLabel}</dt>
               <dd className="text-body-sm font-medium text-content-primary">
                 {formatClock(shownSec)}
                 {knownDuration != null ? ` / ${formatClock(knownDuration)}` : ''}
@@ -479,7 +490,7 @@ export function LiveSyncPreviewModal({
             </div>
             {screen?.stage ? (
               <div>
-                <dt className="text-caption text-content-secondary">Player stage</dt>
+                <dt className="text-caption text-content-secondary">{lastReported ? 'Last reported player stage' : 'Player stage'}</dt>
                 <dd className="text-body-sm font-medium text-content-primary">{screen.stage}</dd>
               </div>
             ) : null}
