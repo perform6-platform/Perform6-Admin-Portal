@@ -81,9 +81,14 @@ test('pause uses the device position, resume uses the next sample, and stale rep
     positionMs: 46_000, sampledAt: new Date(wall + 30_000).toISOString(),
   }), 30_000, wall + 30_000);
   near(readPreviewClock(resumed, 32_000), 48);
-  const stale = reconcilePreviewClock(resumed, sample({ fresh: false }), 33_000, wall + 33_000);
-  near(readPreviewClock(stale, 50_000), 49);
-  assert.equal(reconcilePreviewClock(stale, sample({ fresh: false }), 50_000, wall + 50_000), stale);
+  const lastSample = sample({ positionMs: 46_000, fresh: false });
+  const stale = reconcilePreviewClock(resumed, lastSample, 33_000, wall + 33_000);
+  near(readPreviewClock(stale, 50_000), 46);
+  assert.equal(reconcilePreviewClock(stale, lastSample, 50_000, wall + 50_000), stale);
+  const freshAgain = reconcilePreviewClock(stale, sample({
+    positionMs: 60_000, sampledAt: new Date(wall + 50_000).toISOString(),
+  }), 50_000, wall + 50_000);
+  near(readPreviewClock(freshAgain, 52_000), 62);
 });
 
 test('a Full Program stops at its duration and a new request starts at its own position', () => {
