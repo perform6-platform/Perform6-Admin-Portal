@@ -46,6 +46,10 @@ export interface SyncFleetDeviceRow {
     playlistKey?: string | null;
   } | null;
   rotationDay: number | null;
+  confirmedCoverage?: { startsAt: string; expiresAt: string } | null;
+  nextDownloadAt?: string | null;
+  downloadWindowOpenedAt?: string | null;
+  scheduleTimeZone?: string | null;
   cacheWindow: {
     days: number;
     weekDays?: number;
@@ -60,9 +64,15 @@ export interface SyncFleetDeviceRow {
   prefetchStatus?: PrefetchStatus | null;
   expectedCount: number;
   cachedCount: number;
+  transferTotals?: {
+    totalBytes: number | null;
+    downloadedFiles?: number;
+    downloadedBytes?: number | null;
+  };
   progressPercent: number;
   status: SyncFleetStatus;
   lastSyncAt: string | null;
+  syncStartedAt?: string | null;
   lastSyncStatus: string | null;
   activeDownload: {
     mediaVersionId: string;
@@ -71,6 +81,7 @@ export interface SyncFleetDeviceRow {
     phase: string;
     doneCount?: number | null;
     totalCount?: number | null;
+    updatedAt?: string | null;
   } | null;
 }
 
@@ -88,6 +99,7 @@ export interface RequiredMediaRow {
   mediaVersionId: string;
   title: string | null;
   rotationDay: number | null;
+  scheduledToday?: boolean;
   weekRole?: string | null;
   fileSize: string | null;
   downloadStatus: RequiredMediaStatus;
