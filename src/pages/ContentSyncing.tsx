@@ -603,23 +603,11 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
             {device.activeDownload.totalBytes
               ? ` / ${formatBytes(device.activeDownload.totalBytes)}`
               : ''}
-            {activePct != null
-            ? ` · ${
-                device.activeDownload.phase === 'REALIZING'
-                  ? Math.min(99, activePct)
-                  : activePct
-              }%`
-            : ''}
+            {activePct != null ? ` · ${Math.min(99, activePct)}%` : ''}
           </p>
           {activePct != null ? (
             <div className="mt-3">
-              <ProgressBar
-                percent={
-                  device.activeDownload.phase === 'REALIZING'
-                    ? Math.min(99, activePct)
-                    : activePct
-                }
-              />
+              <ProgressBar percent={Math.min(99, activePct)} />
             </div>
           ) : (
             <p className="mt-1 text-caption text-content-secondary">
