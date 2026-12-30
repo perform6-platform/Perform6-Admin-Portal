@@ -556,8 +556,8 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
           <PrefetchProgress device={device} />
         </div>
         <div className="rounded-lg bg-surface-muted p-4">
-          <p className="text-caption text-content-secondary">Last sync</p>
-          <p className="text-lg font-semibold">{formatLastSync(device.lastSyncAt)}</p>
+          <p className="text-caption text-content-secondary">{device.syncStartedAt ? 'Sync started' : 'Last sync'}</p>
+          <p className="text-lg font-semibold">{formatLastSync(device.syncStartedAt ?? device.lastSyncAt)}</p>
         </div>
       </div>
 
@@ -756,8 +756,10 @@ export default function ContentSyncing() {
     },
     {
       key: 'lastSyncAt',
-      header: 'Last Sync',
-      render: (row) => formatLastSync(row.lastSyncAt),
+      header: 'Sync activity',
+      render: (row) => row.syncStartedAt
+        ? `Started ${formatLastSync(row.syncStartedAt)}`
+        : row.lastSyncAt ? `Last sync ${formatLastSync(row.lastSyncAt)}` : 'Never',
     },
     { key: 'deployment', header: 'Deployment', render: (row) => deploymentLabel(row) },
     {

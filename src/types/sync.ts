@@ -72,6 +72,7 @@ export interface SyncFleetDeviceRow {
   progressPercent: number;
   status: SyncFleetStatus;
   lastSyncAt: string | null;
+  syncStartedAt?: string | null;
   lastSyncStatus: string | null;
   activeDownload: {
     mediaVersionId: string;
