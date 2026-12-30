@@ -214,7 +214,16 @@ export function formatScheduleTimeZoneLabel(zone: string | null | undefined): st
   const value = zone?.trim() ?? '';
   if (!value) return '—';
   const abbreviation = GENERIC_TIME_ZONE_ABBR[value];
-  return abbreviation ? `${value} (${abbreviation})` : value;
+  if (abbreviation) return `${value} (${abbreviation})`;
+  try {
+    const shortName = new Intl.DateTimeFormat('en-US', {
+      timeZone: value,
+      timeZoneName: 'short',
+    }).formatToParts(new Date()).find(({ type }) => type === 'timeZoneName')?.value;
+    return shortName ? `${value} (${shortName})` : value;
+  } catch {
+    return value;
+  }
 }
 
 type OpenMeteoSearchResult = {

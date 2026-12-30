@@ -46,6 +46,10 @@ export interface SyncFleetDeviceRow {
     playlistKey?: string | null;
   } | null;
   rotationDay: number | null;
+  confirmedCoverage?: { startsAt: string; expiresAt: string } | null;
+  nextDownloadAt?: string | null;
+  downloadWindowOpenedAt?: string | null;
+  scheduleTimeZone?: string | null;
   cacheWindow: {
     days: number;
     weekDays?: number;
@@ -88,6 +92,7 @@ export interface RequiredMediaRow {
   mediaVersionId: string;
   title: string | null;
   rotationDay: number | null;
+  scheduledToday?: boolean;
   weekRole?: string | null;
   fileSize: string | null;
   downloadStatus: RequiredMediaStatus;

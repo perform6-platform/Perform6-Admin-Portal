@@ -12,6 +12,7 @@ import {
 import { useRetryDeviceMedia } from '../hooks/useDevices';
 import { useSyncDeviceDetail, useSyncFleet } from '../hooks/useSyncFleet';
 import { namedPlaylistDisplayLabel } from '../lib/contentCategoryGroups';
+import { formatScheduleInstant } from '../lib/deviceSchedule';
 import {
   formatCategoryShortLabel,
   formatDeploymentTypeLabel,
@@ -350,7 +351,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
       sortable: true,
       sortDirection: mediaSort.key === 'rotationDay' ? mediaSort.direction : null,
       onSort: () => toggleMediaSort('rotationDay'),
-      render: (row) => (row.rotationDay != null ? `Day ${row.rotationDay}` : '—'),
+      render: (row) => row.scheduledToday ? 'Today' : row.rotationDay != null ? `Day ${row.rotationDay}` : '—',
     },
     {
       key: 'fileSize',
@@ -528,6 +529,25 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
           Previous week is held on device until the next week finishes downloading.
         </p>
       )}
+
+      <dl className="grid gap-3 rounded-lg bg-surface-muted p-4 sm:grid-cols-2">
+        <div>
+          <dt className="text-caption text-content-secondary">Last verified offline window</dt>
+          <dd>
+            {device.confirmedCoverage
+              ? `${formatScheduleInstant(device.confirmedCoverage.startsAt, device.scheduleTimeZone)} to ${formatScheduleInstant(device.confirmedCoverage.expiresAt, device.scheduleTimeZone)}`
+              : 'Awaiting a verified full sync'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-caption text-content-secondary">
+            {device.downloadWindowOpenedAt ? 'Download window opened' : 'Next scheduled download'}
+          </dt>
+          <dd>
+            {formatScheduleInstant(device.nextDownloadAt ?? device.downloadWindowOpenedAt, device.scheduleTimeZone) ?? 'No deadline available'}
+          </dd>
+        </div>
+      </dl>
 
       {device.activeDownload?.mediaVersionId && (
         <div className="rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm dark:border-brand-600/30 dark:bg-brand-600/10">
