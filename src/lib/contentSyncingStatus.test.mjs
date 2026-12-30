@@ -21,8 +21,13 @@ test('Recent Failures uses returned titles and a short-id fallback', () => {
   assert.doesNotMatch(page, /Unknown title/);
 });
 
-test('realizing progress stays below complete until the file is playable', () => {
-  assert.match(page, /row\.downloadStatus === 'REALIZING'/);
-  assert.match(page, /Math\.min\(99, pct\)/);
-  assert.match(page, /label="Playable"/);
+test('transfer and playback preparation use separate signals', () => {
+  assert.match(page, /header: 'Playback readiness'/);
+  assert.match(page, /100% · Downloaded/);
+  assert.match(page, /aria-label="Preparing for playback"/);
+  assert.match(page, /100% · Playable/);
+  assert.match(page, /Overall playback readiness/);
+  assert.match(page, /downloadPercent\(String\(device\.cachedCount\), String\(device\.expectedCount\)\)/);
+  assert.match(page, /downloadedFiles\}\/\{device\.expectedCount\} downloaded/);
+  assert.doesNotMatch(page, /Math\.min\(99/);
 });

@@ -51,7 +51,7 @@ function downloadPercent(
   const done = Number(bytesDownloaded);
   const total = Number(fileSize);
   if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return null;
-  return Math.min(100, Math.max(0, Math.round((done / total) * 100)));
+  return Math.min(100, Math.max(0, Math.floor((done / total) * 100)));
 }
 
 function deploymentLabel(device: SyncFleetDeviceRow): string {
@@ -118,35 +118,27 @@ function prefetchLabel(device: SyncFleetDeviceRow): string {
   const ps = device.prefetchStatus;
   if (!ps) return '—';
   if (ps.nextWeek.downloading) {
-    return `Next week ${ps.nextWeek.cached}/${ps.nextWeek.expected}`;
+    return 'Preparing next week';
   }
   if (ps.currentWeek.complete) return 'Current week ready';
-  return `Current ${ps.currentWeek.cached}/${ps.currentWeek.expected}`;
+  return 'Preparing current week';
 }
 
-function PrefetchProgress({ device }: { device: SyncFleetDeviceRow }) {
+function DownloadProgress({ device }: { device: SyncFleetDeviceRow }) {
   if (!device.expectedCount) return <>{prefetchLabel(device)}</>;
-  const { playableBytes, totalBytes, remainingBytes } = device.transferTotals ?? {};
-  const active = device.activeDownload;
-  const stale = active?.updatedAt && Date.now() - Date.parse(active.updatedAt) > 30_000;
-  const transferring = active?.phase !== 'REALIZING';
+  const { downloadedFiles, downloadedBytes, totalBytes } = device.transferTotals ?? {};
+  if (downloadedFiles == null) return <>Transfer totals unavailable</>;
+  const percent = totalBytes != null && downloadedBytes != null
+    ? downloadPercent(String(downloadedBytes), String(totalBytes))
+    : null;
   return (
     <div className="min-w-40 space-y-1 text-sm">
-      {device.prefetchStatus?.nextWeek.downloading && <div>{prefetchLabel(device)}</div>}
-      <div>{device.cachedCount}/{device.expectedCount} playable · {Math.max(0, device.expectedCount - device.cachedCount)} remaining</div>
-      {playableBytes != null && totalBytes != null && remainingBytes != null && (
-        <div className="text-content-secondary">
-          {formatBytes(String(playableBytes))} / {formatBytes(String(totalBytes))} verified
-          {totalBytes > 0 ? ` (${Math.round(playableBytes / totalBytes * 100)}%)` : ''}
-          {' · '}{formatBytes(String(remainingBytes))} remaining
-        </div>
-      )}
-      {active && (
-        <div className="text-content-secondary">
-          {stale ? 'Last transfer report' : transferring ? 'Transferring' : 'Preparing for playback'}
-          {' · '}{formatBytes(active.bytesDownloaded)} / {formatBytes(active.totalBytes)}
-          {stale && active.updatedAt ? ` · ${formatLastSync(active.updatedAt)}` : ''}
-        </div>
+      <div>{downloadedFiles}/{device.expectedCount} downloaded</div>
+      {percent != null && (
+        <ProgressBar
+          percent={percent}
+          label={`${formatBytes(String(downloadedBytes))} / ${formatBytes(String(totalBytes))} · ${percent}%`}
+        />
       )}
     </div>
   );
@@ -216,7 +208,14 @@ function compareSyncFleetRows(a: SyncFleetDeviceRow, b: SyncFleetDeviceRow): num
 function ProgressBar({ percent, label }: { percent: number; label?: string }) {
   return (
     <div className="min-w-[7rem]">
-      <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+      <div
+        className="h-2 overflow-hidden rounded-full bg-surface-muted"
+        role="progressbar"
+        aria-label={label ?? 'Progress'}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
         <div
           className="h-full rounded-full bg-brand-500 transition-[width]"
           style={{ width: `${percent}%` }}
@@ -246,9 +245,7 @@ function mediaProgressValue(row: RequiredMediaRow): number {
   if (row.downloadStatus === 'CACHED') return 100;
   if (row.downloadStatus === 'QUEUED') return 0;
   const pct = downloadPercent(row.bytesDownloaded, row.totalBytes ?? row.fileSize);
-  if (row.downloadStatus === 'REALIZING') {
-    return pct == null ? 99 : Math.min(99, pct);
-  }
+  if (row.downloadStatus === 'REALIZING') return 100;
   return pct ?? -1;
 }
 
@@ -335,6 +332,9 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
   }
 
   const device = data.device;
+  const activeTransfer = device.activeDownload;
+  const preparingFiles = requiredMedia.filter((row) => row.downloadStatus === 'REALIZING').length;
+  const readinessPercent = downloadPercent(String(device.cachedCount), String(device.expectedCount));
   const failedDownloads = data.failedDownloads ?? [];
   const needsRetry = requiredMedia.some(
     (row) => row.downloadStatus === 'FAILED' || row.downloadStatus === 'MISSING',
@@ -353,20 +353,6 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
       },
     });
   };
-
-  const activePct = downloadPercent(
-    device.activeDownload?.bytesDownloaded,
-    device.activeDownload?.totalBytes,
-  );
-  const activeTransfer = device.activeDownload;
-  const transferStale = Boolean(activeTransfer?.updatedAt &&
-    Date.now() - Date.parse(activeTransfer.updatedAt) > 30_000);
-  const activeTitle = data?.requiredMedia.find(
-    (row) => row.mediaVersionId === activeTransfer?.mediaVersionId,
-  )?.title;
-  const verifiedPercent = device.transferTotals?.totalBytes && device.transferTotals.playableBytes != null
-    ? Math.round(device.transferTotals.playableBytes / device.transferTotals.totalBytes * 100)
-    : device.progressPercent ?? 0;
 
   const mediaColumns: TableColumn<RequiredMediaRow>[] = [
     {
@@ -412,65 +398,45 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
     },
     {
       key: 'progress',
-      header: 'Progress',
+      header: 'Transfer progress',
       sortable: true,
       sortDirection: mediaSort.key === 'progress' ? mediaSort.direction : null,
       onSort: () => toggleMediaSort('progress'),
       render: (row) => {
-        if (row.downloadStatus === 'CACHED') {
-          return <ProgressBar percent={100} label="Playable" />;
+        if (row.downloadStatus === 'REALIZING' || row.downloadStatus === 'CACHED') {
+          return <ProgressBar percent={100} label="100% · Downloaded" />;
         }
-        if (row.downloadStatus === 'QUEUED') {
-          return <ProgressBar percent={0} label="Waiting…" />;
-        }
+        if (row.downloadStatus !== 'DOWNLOADING') return '—';
 
-        const sizeForPct = row.totalBytes ?? row.fileSize;
-        const pct = downloadPercent(row.bytesDownloaded, sizeForPct);
-
-        if (row.downloadStatus === 'REALIZING') {
-          const realizingPct = pct == null ? 99 : Math.min(99, pct);
-          return (
-            <ProgressBar
-              percent={realizingPct}
-              label="Processing for playback"
-            />
-          );
-        }
-
-        if (row.downloadStatus === 'DOWNLOADING') {
-          if (pct == null || Number(row.bytesDownloaded) <= 0) {
-            return (
-              <ProgressBar percent={0} label="Downloading…" />
-            );
-          }
-          return (
-            <ProgressBar
-              percent={pct}
-              label={`${pct}% · ${formatBytes(row.bytesDownloaded)} / ${formatBytes(sizeForPct)}`}
-            />
-          );
-        }
-
-        if (row.downloadStatus === 'FAILED' || row.downloadStatus === 'MISSING') {
-          return (
-            <span className="text-caption text-content-muted">
-              {row.downloadStatus === 'FAILED' ? 'Failed' : 'Not cached'}
-            </span>
-          );
-        }
-
-        if (pct == null) {
-          return (
-            <span className="text-caption text-content-muted">
-              {formatBytes(row.bytesDownloaded)}
-            </span>
-          );
-        }
-        return (
+        const total = row.totalBytes ?? row.fileSize;
+        const pct = downloadPercent(row.bytesDownloaded, total);
+        const stale = activeTransfer?.mediaVersionId === row.mediaVersionId && activeTransfer.updatedAt &&
+          Date.now() - Date.parse(activeTransfer.updatedAt) > 30_000;
+        const bytes = formatBytes(row.bytesDownloaded);
+        const prefix = stale ? 'Last reported · ' : '';
+        return pct == null ? <span>{prefix}{bytes} received</span> : (
           <ProgressBar
             percent={pct}
-            label={`${pct}% · ${formatBytes(row.bytesDownloaded)} / ${formatBytes(sizeForPct)}`}
+            label={`${prefix}${bytes} / ${formatBytes(total)} · ${pct}%`}
           />
+        );
+      },
+    },
+    {
+      key: 'playbackReadiness',
+      header: 'Playback readiness',
+      render: (row) => {
+        if (row.downloadStatus === 'CACHED') {
+          return <ProgressBar percent={100} label="100% · Playable" />;
+        }
+        if (row.downloadStatus !== 'REALIZING') return '—';
+        return (
+          <div className="min-w-[7rem]" role="progressbar" aria-label="Preparing for playback">
+            <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+              <div className="h-full w-1/3 rounded-full bg-brand-500 motion-safe:animate-pulse" />
+            </div>
+            <p className="mt-1 text-caption text-content-secondary">Preparing for playback</p>
+          </div>
         );
       },
     },
@@ -532,14 +498,10 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-lg bg-surface-muted p-4">
-          <p className="text-caption text-content-secondary">Playable</p>
+          <p className="text-caption text-content-secondary">Preparing for playback</p>
           <p className="text-lg font-semibold">
-            {device.cachedCount ?? 0}/{device.expectedCount ?? 0} ({device.progressPercent ?? 0}
-            %)
+            {preparingFiles}
           </p>
-          <div className="mt-2">
-            <ProgressBar percent={verifiedPercent} label={`${verifiedPercent}% verified`} />
-          </div>
         </div>
         <div className="rounded-lg bg-surface-muted p-4">
           <p className="text-caption text-content-secondary">Rotation</p>
@@ -553,7 +515,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
         </div>
         <div className="rounded-lg bg-surface-muted p-4">
           <p className="text-caption text-content-secondary">Prefetch</p>
-          <PrefetchProgress device={device} />
+          <p className="text-lg font-semibold">{prefetchLabel(device)}</p>
         </div>
         <div className="rounded-lg bg-surface-muted p-4">
           <p className="text-caption text-content-secondary">{device.syncStartedAt ? 'Sync started' : 'Last sync'}</p>
@@ -586,40 +548,16 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
         </div>
       </dl>
 
-      {device.activeDownload?.mediaVersionId && (
-        <div className="rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm dark:border-brand-600/30 dark:bg-brand-600/10">
-          <p>
-            {transferStale ? 'Last transfer report ' : device.activeDownload.phase === 'REALIZING'
-              ? 'Processing for playback '
-              : 'Downloading '}
-            <span className="font-mono text-xs">
-              {activeTitle ?? `${device.activeDownload.mediaVersionId.slice(0, 8)}…`}
-            </span>
-            {device.activeDownload.updatedAt
-              ? ` · reported ${formatLastSync(device.activeDownload.updatedAt)}`
-              : ''}
-            {' · '}
-            {formatBytes(device.activeDownload.bytesDownloaded)}
-            {device.activeDownload.totalBytes
-              ? ` / ${formatBytes(device.activeDownload.totalBytes)}`
-              : ''}
-            {activePct != null ? ` · ${Math.min(99, activePct)}%` : ''}
-          </p>
-          {activePct != null ? (
-            <div className="mt-3">
-              <ProgressBar percent={Math.min(99, activePct)} />
-            </div>
-          ) : (
-            <p className="mt-1 text-caption text-content-secondary">
-              {device.activeDownload.phase === 'REALIZING'
-                ? 'Processing for playback…'
-                : device.activeDownload.phase === 'START'
-                  ? 'Starting transfer…'
-                  : 'Transfer in progress…'}
-            </p>
-          )}
-        </div>
+      {readinessPercent != null && (
+        <section className="rounded-lg border border-brand-200 bg-brand-50 p-4 dark:border-brand-600/30 dark:bg-brand-600/10">
+          <h3 className="mb-2 text-sm font-semibold">Overall playback readiness</h3>
+          <ProgressBar
+            percent={readinessPercent}
+            label={`${readinessPercent}% ready to play`}
+          />
+        </section>
       )}
+
 
       <div>
         <h3 className="mb-2 text-sm font-semibold text-content-primary">
@@ -770,24 +708,15 @@ export default function ContentSyncing() {
     { key: 'cacheWindow', header: 'Window', render: (row) => windowLabel(row) },
     {
       key: 'prefetch',
-      header: 'Prefetch',
-      render: (row) => <PrefetchProgress device={row} />,
+      header: 'Downloads',
+      render: (row) => <DownloadProgress device={row} />,
     },
     {
       key: 'synced',
       header: 'Playable',
       render: (row) => `${row.cachedCount}/${row.expectedCount}`,
     },
-    {
-      key: 'progressPercent',
-      header: 'Progress',
-      render: (row) => (
-        <ProgressBar
-          percent={row.progressPercent ?? 0}
-          label={`${row.progressPercent ?? 0}%`}
-        />
-      ),
-    },
+
   ];
 
   return (

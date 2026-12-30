@@ -66,8 +66,8 @@ export interface SyncFleetDeviceRow {
   cachedCount: number;
   transferTotals?: {
     totalBytes: number | null;
-    playableBytes: number | null;
-    remainingBytes: number | null;
+    downloadedFiles?: number;
+    downloadedBytes?: number | null;
   };
   progressPercent: number;
   status: SyncFleetStatus;
