@@ -37,7 +37,7 @@ function formatLastSync(iso: string | null): string {
 function formatBytes(value: string | null | undefined): string {
   if (!value) return '—';
   const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -122,6 +122,34 @@ function prefetchLabel(device: SyncFleetDeviceRow): string {
   }
   if (ps.currentWeek.complete) return 'Current week ready';
   return `Current ${ps.currentWeek.cached}/${ps.currentWeek.expected}`;
+}
+
+function PrefetchProgress({ device }: { device: SyncFleetDeviceRow }) {
+  if (!device.expectedCount) return <>{prefetchLabel(device)}</>;
+  const { playableBytes, totalBytes, remainingBytes } = device.transferTotals ?? {};
+  const active = device.activeDownload;
+  const stale = active?.updatedAt && Date.now() - Date.parse(active.updatedAt) > 30_000;
+  const transferring = active?.phase !== 'REALIZING';
+  return (
+    <div className="min-w-40 space-y-1 text-sm">
+      {device.prefetchStatus?.nextWeek.downloading && <div>{prefetchLabel(device)}</div>}
+      <div>{device.cachedCount}/{device.expectedCount} playable · {Math.max(0, device.expectedCount - device.cachedCount)} remaining</div>
+      {playableBytes != null && totalBytes != null && remainingBytes != null && (
+        <div className="text-content-secondary">
+          {formatBytes(String(playableBytes))} / {formatBytes(String(totalBytes))} verified
+          {totalBytes > 0 ? ` (${Math.round(playableBytes / totalBytes * 100)}%)` : ''}
+          {' · '}{formatBytes(String(remainingBytes))} remaining
+        </div>
+      )}
+      {active && (
+        <div className="text-content-secondary">
+          {stale ? 'Last transfer report' : transferring ? 'Transferring' : 'Preparing for playback'}
+          {' · '}{formatBytes(active.bytesDownloaded)} / {formatBytes(active.totalBytes)}
+          {stale && active.updatedAt ? ` · ${formatLastSync(active.updatedAt)}` : ''}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function statusBadgeVariant(
@@ -516,7 +544,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
         </div>
         <div className="rounded-lg bg-surface-muted p-4">
           <p className="text-caption text-content-secondary">Prefetch</p>
-          <p className="text-lg font-semibold">{prefetchLabel(device)}</p>
+          <PrefetchProgress device={device} />
         </div>
         <div className="rounded-lg bg-surface-muted p-4">
           <p className="text-caption text-content-secondary">Last sync</p>
@@ -748,7 +776,7 @@ export default function ContentSyncing() {
     {
       key: 'prefetch',
       header: 'Prefetch',
-      render: (row) => prefetchLabel(row),
+      render: (row) => <PrefetchProgress device={row} />,
     },
     {
       key: 'synced',

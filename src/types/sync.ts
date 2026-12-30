@@ -64,6 +64,11 @@ export interface SyncFleetDeviceRow {
   prefetchStatus?: PrefetchStatus | null;
   expectedCount: number;
   cachedCount: number;
+  transferTotals?: {
+    totalBytes: number | null;
+    playableBytes: number | null;
+    remainingBytes: number | null;
+  };
   progressPercent: number;
   status: SyncFleetStatus;
   lastSyncAt: string | null;
@@ -75,6 +80,7 @@ export interface SyncFleetDeviceRow {
     phase: string;
     doneCount?: number | null;
     totalCount?: number | null;
+    updatedAt?: string | null;
   } | null;
 }
 
