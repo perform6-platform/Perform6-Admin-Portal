@@ -707,16 +707,26 @@ export default function ContentSyncing() {
     },
     { key: 'cacheWindow', header: 'Window', render: (row) => windowLabel(row) },
     {
-      key: 'prefetch',
-      header: 'Downloads',
-      render: (row) => <DownloadProgress device={row} />,
+      key: 'progress',
+      header: 'Progress',
+      render: (row) => {
+        const readiness = downloadPercent(String(row.cachedCount), String(row.expectedCount));
+        return (
+          <div className="min-w-48 space-y-3">
+            <div>
+              <p className="mb-1 text-caption font-medium">Download</p>
+              <DownloadProgress device={row} />
+            </div>
+            <div>
+              <p className="mb-1 text-caption font-medium">Playback readiness</p>
+              {readiness == null ? '—' : (
+                <ProgressBar percent={readiness} label={`${row.cachedCount}/${row.expectedCount} playable · ${readiness}%`} />
+              )}
+            </div>
+          </div>
+        );
+      },
     },
-    {
-      key: 'synced',
-      header: 'Playable',
-      render: (row) => `${row.cachedCount}/${row.expectedCount}`,
-    },
-
   ];
 
   return (

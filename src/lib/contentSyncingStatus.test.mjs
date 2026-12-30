@@ -11,7 +11,8 @@ test('Content Syncing distinguishes realizing from playable cached files', () =>
   assert.match(page, /Processing for playback/);
   assert.match(page, /CACHED means a verified playable file/);
   assert.match(page, /Required media \(playable files \+ weekly prefetch\)/);
-  assert.match(page, /header: 'Playable'/);
+  assert.match(page, /header: 'Progress'/);
+  assert.match(page, /\$\{row\.cachedCount\}\/\$\{row\.expectedCount\} playable · \$\{readiness\}%/);
   assert.match(fleetHook, /downloadStatus === 'REALIZING'/);
 });
 
