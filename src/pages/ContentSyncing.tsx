@@ -358,6 +358,15 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
     device.activeDownload?.bytesDownloaded,
     device.activeDownload?.totalBytes,
   );
+  const activeTransfer = device.activeDownload;
+  const transferStale = Boolean(activeTransfer?.updatedAt &&
+    Date.now() - Date.parse(activeTransfer.updatedAt) > 30_000);
+  const activeTitle = data?.requiredMedia.find(
+    (row) => row.mediaVersionId === activeTransfer?.mediaVersionId,
+  )?.title;
+  const verifiedPercent = device.transferTotals?.totalBytes && device.transferTotals.playableBytes != null
+    ? Math.round(device.transferTotals.playableBytes / device.transferTotals.totalBytes * 100)
+    : device.progressPercent ?? 0;
 
   const mediaColumns: TableColumn<RequiredMediaRow>[] = [
     {
@@ -529,7 +538,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
             %)
           </p>
           <div className="mt-2">
-            <ProgressBar percent={device.progressPercent ?? 0} />
+            <ProgressBar percent={verifiedPercent} label={`${verifiedPercent}% verified`} />
           </div>
         </div>
         <div className="rounded-lg bg-surface-muted p-4">
@@ -580,18 +589,14 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
       {device.activeDownload?.mediaVersionId && (
         <div className="rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm dark:border-brand-600/30 dark:bg-brand-600/10">
           <p>
-            {device.activeDownload.phase === 'REALIZING'
+            {transferStale ? 'Last transfer report ' : device.activeDownload.phase === 'REALIZING'
               ? 'Processing for playback '
               : 'Downloading '}
             <span className="font-mono text-xs">
-              {device.activeDownload.mediaVersionId.slice(0, 8)}…
+              {activeTitle ?? `${device.activeDownload.mediaVersionId.slice(0, 8)}…`}
             </span>
-            {device.activeDownload.doneCount != null &&
-            device.activeDownload.totalCount != null
-              ? ` · file ${Math.min(
-                  device.activeDownload.doneCount + 1,
-                  device.activeDownload.totalCount,
-                )}/${device.activeDownload.totalCount}`
+            {device.activeDownload.updatedAt
+              ? ` · reported ${formatLastSync(device.activeDownload.updatedAt)}`
               : ''}
             {' · '}
             {formatBytes(device.activeDownload.bytesDownloaded)}
