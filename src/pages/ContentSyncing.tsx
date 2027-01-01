@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
-import { RefreshCw } from 'lucide-react';
+import { Info, RefreshCw } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -9,7 +9,7 @@ import {
   Table,
   type TableColumn,
 } from '../components/ui';
-import { useRetryDeviceMedia } from '../hooks/useDevices';
+import { useDevice, useRetryDeviceMedia } from '../hooks/useDevices';
 import { useSyncDeviceDetail, useSyncFleet } from '../hooks/useSyncFleet';
 import { namedPlaylistDisplayLabel } from '../lib/contentCategoryGroups';
 import { formatScheduleInstant } from '../lib/deviceSchedule';
@@ -122,6 +122,67 @@ function prefetchLabel(device: SyncFleetDeviceRow): string {
   }
   if (ps.currentWeek.complete) return 'Current week ready';
   return 'Preparing current week';
+}
+
+function DownloadTiming({ device }: { device: SyncFleetDeviceRow }) {
+  const { data, isPending } = useDevice(device.deployment ? device.deviceId : null);
+  const tooltipId = useId();
+  const [tooltipOpen, setTooltipOpen] = useState(false);
+  const isGlobalRotation = data?.rotationMode === 'GLOBAL';
+  const instant = device.nextDownloadAt ?? device.downloadWindowOpenedAt;
+  const formattedTime = formatScheduleInstant(instant, device.scheduleTimeZone);
+  const rotationModeUnknown = Boolean(device.deployment && !data?.rotationMode);
+  const label = rotationModeUnknown ? 'Schedule timing' : isGlobalRotation
+    ? 'Offline Alert Reference Time'
+    : device.downloadWindowOpenedAt ? 'Download window opened' : 'Next Scheduled Download';
+
+  return (
+    <div>
+      <dt className="relative flex items-center gap-2 text-caption text-content-secondary">
+        {label}
+        {isGlobalRotation && (
+          <span
+            className="inline-flex"
+            onMouseEnter={() => setTooltipOpen(true)}
+            onMouseLeave={() => setTooltipOpen(false)}
+          >
+            <button
+              type="button"
+              className="inline-flex rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              aria-label="About the offline alert reference time"
+              aria-describedby={tooltipId}
+              onFocus={() => setTooltipOpen(true)}
+              onBlur={() => setTooltipOpen(false)}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setTooltipOpen(true);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setTooltipOpen(false);
+              }}
+            >
+              <Info size={15} aria-hidden="true" />
+            </button>
+            <span
+              id={tooltipId}
+              role="tooltip"
+              hidden={!tooltipOpen}
+              className="absolute left-0 top-full z-10 w-64 max-w-full pt-1"
+            >
+              <span className="block rounded-lg bg-p6-gray-950 p-3 text-xs text-white shadow-lg">
+                Email and SMS alert times are calculated from this date. It moves forward after successful syncs as the cache window advances. For the playback cutoff, see Last Verified Offline Window.
+              </span>
+            </span>
+          </span>
+        )}
+      </dt>
+      <dd>
+        {rotationModeUnknown
+          ? isPending ? 'Loading…' : 'Schedule timing unavailable'
+          : formattedTime ?? (isGlobalRotation ? 'No reference time available' : 'No deadline available')}
+      </dd>
+    </div>
+  );
 }
 
 function DownloadProgress({ device }: { device: SyncFleetDeviceRow }) {
@@ -538,14 +599,7 @@ function DeviceDetailPanel({ deviceId }: { deviceId: string }) {
               : 'Awaiting a verified full sync'}
           </dd>
         </div>
-        <div>
-          <dt className="text-caption text-content-secondary">
-            {device.downloadWindowOpenedAt ? 'Download window opened' : 'Next scheduled download'}
-          </dt>
-          <dd>
-            {formatScheduleInstant(device.nextDownloadAt ?? device.downloadWindowOpenedAt, device.scheduleTimeZone) ?? 'No deadline available'}
-          </dd>
-        </div>
+        <DownloadTiming key={device.deviceId} device={device} />
       </dl>
 
       {readinessPercent != null && (
